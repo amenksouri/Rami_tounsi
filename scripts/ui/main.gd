@@ -1,0 +1,213 @@
+extends Node
+## Menus and the switch between them and the table.
+
+var ui := CanvasLayer.new()
+var screen: Control
+var table: Table3D
+var hud: Hud
+var theme: Theme
+var size_pick := 4
+var options := Rules.DEFAULTS.duplicate()
+var message := ""
+var upnp_text := ""
+var last_address := ""
+var where := ""
+
+
+func _ready() -> void:
+	theme = Look.theme()
+	table = Table3D.new()
+	add_child(table)
+	table.move.connect(Net.send)
+	add_child(ui)
+	Net.game_started.connect(_on_started)
+	Net.view_received.connect(_on_view)
+	Net.closed.connect(func(r): message = Loc.t(r); show_menu())
+	Net.lobby_changed.connect(func(): if where in ["lobby", "connecting"]: show_lobby())
+	Net.tables_changed.connect(func(): if where == "join": _fill_tables())
+	Net.upnp_done.connect(func(a): upnp_text = Loc.t("upnp_ok") % a if a != "" else Loc.t("upnp_fail"); if where == "lobby": show_lobby())
+	show_menu()
+	if not OS.get_cmdline_user_args().is_empty() and ResourceLoader.exists("res://tests/driver.gd"):
+		var d: Node = load("res://tests/driver.gd").new()
+		d.set("main", self)
+		add_child(d)
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e.is_pressed() and e.keycode == KEY_F11:
+		var w := get_window()
+		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+
+func _swap(name_: String, content: Control) -> void:
+	where = name_
+	if name_ != "join":
+		Net.search(false)
+	if screen:
+		screen.queue_free()
+	hud = null
+	screen = content
+	screen.theme = theme
+	ui.add_child(screen)
+
+func _column(width := 420) -> VBoxContainer:
+	var c := VBoxContainer.new()
+	c.custom_minimum_size.x = width
+	c.add_theme_constant_override("separation", 12)
+	return c
+
+func _heading(text: String, size := 30) -> Label:
+	var l := Look.label(text, size, Look.GOLD)
+	l.add_theme_font_override("font", Look.title_font())
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+func _note(text: String) -> Label:
+	var l := Look.label(text, 15, Look.GOLD)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+func show_menu() -> void:
+	table.reset()
+	Net.leave()
+	var c := _column()
+	c.add_child(_heading("Rami Tounsi", 58))
+	var sub := Look.label(Loc.t("subtitle"), 17)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(sub)
+	if message != "":
+		c.add_child(_note(message))
+		message = ""
+	var row := HBoxContainer.new()
+	row.add_child(Look.label(Loc.t("name")))
+	var e := LineEdit.new()
+	e.text = Loc.player_name
+	e.max_length = 14
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	e.text_changed.connect(func(t): Loc.player_name = t)
+	row.add_child(e)
+	c.add_child(row)
+	c.add_child(Look.button(Loc.t("solo"), func(): Loc.save(); show_setup(false)))
+	c.add_child(Look.button(Loc.t("host"), func(): Loc.save(); show_setup(true)))
+	c.add_child(Look.button(Loc.t("join"), func(): Loc.save(); show_join()))
+	c.add_child(Look.button(Loc.t("rules"), func(): screen.add_child(Hud.rules_panel())))
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_child(Look.button("Français" if Loc.lang == "en" else "English", func(): Loc.lang = "fr" if Loc.lang == "en" else "en"; Loc.save(); show_menu()))
+	foot.add_child(Look.button(Loc.t("music"), func(): Loc.music = not Loc.music; Loc.save()))
+	foot.add_child(Look.button(Loc.t("quit"), func(): get_tree().quit()))
+	c.add_child(foot)
+	_swap("menu", Hud.centered(c))
+
+func show_setup(online: bool) -> void:
+	var c := _column(460)
+	c.add_child(_heading(Loc.t("table_options")))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 30)
+	g.add_theme_constant_override("v_separation", 10)
+	var pick := func(key: String, values: Array, current: int, f: Callable):
+		g.add_child(Look.label(Loc.t(key)))
+		var o := OptionButton.new()
+		o.focus_mode = Control.FOCUS_NONE
+		for v in values:
+			o.add_item(str(v))
+		o.select(values.find(current))
+		o.item_selected.connect(func(i): f.call(values[i]))
+		g.add_child(o)
+	pick.call("players", [2, 3, 4], size_pick, func(v): size_pick = v)
+	pick.call("opening", [51, 71], options.opening, func(v): options.opening = v)
+	pick.call("target", [201, 401, 501], options.target, func(v): options.target = v)
+	for key in ["rising", "freich", "zal3a", "tafdhil", "rami_sec"]:
+		var b := CheckBox.new()
+		b.text = Loc.t(key)
+		b.button_pressed = options[key]
+		b.focus_mode = Control.FOCUS_NONE
+		b.toggled.connect(func(on): options[key] = on)
+		g.add_child(b)
+	c.add_child(g)
+	c.add_child(Look.button(Loc.t("host" if online else "start"), func(): _start(online)))
+	c.add_child(Look.button(Loc.t("back"), show_menu))
+	_swap("setup", Hud.centered(c))
+
+func _start(online: bool) -> void:
+	if not online:
+		Net.solo(size_pick, options.duplicate())
+		return
+	upnp_text = ""
+	if Net.host(size_pick, options.duplicate()) == OK:
+		show_lobby()
+	else:
+		message = Loc.t("net_port") % Net.PORT
+		show_menu()
+
+func show_lobby() -> void:
+	var c := _column(480)
+	c.add_child(_heading(Loc.t("lobby")))
+	for s in Net.lobby.seats:
+		c.add_child(Look.label("%s%s" % [s.name, "   (%s)" % Loc.t("bot_seat") if s.bot else ""], 20, Look.GOLD if not s.bot else Color(0.7, 0.65, 0.58)))
+	if Net.is_host:
+		c.add_child(_note(Loc.t("share") + "\n" + "   ".join(Net.local_addresses())))
+		if upnp_text != "":
+			c.add_child(_note(upnp_text))
+		else:
+			c.add_child(Look.button(Loc.t("upnp"), func(): upnp_text = Loc.t("upnp_wait"); Net.open_upnp(); show_lobby()))
+		c.add_child(Look.button(Loc.t("start"), Net.start_match))
+	else:
+		c.add_child(_note(Loc.t("wait_host")))
+	c.add_child(Look.button(Loc.t("leave"), show_menu))
+	_swap("lobby", Hud.centered(c))
+
+var _found: VBoxContainer
+
+func show_join() -> void:
+	var c := _column(480)
+	c.add_child(_heading(Loc.t("join")))
+	c.add_child(Look.label(Loc.t("lan"), 15, Look.GOLD))
+	_found = VBoxContainer.new()
+	c.add_child(_found)
+	c.add_child(Look.label(Loc.t("address"), 15, Look.GOLD))
+	var e := LineEdit.new()
+	e.text = last_address
+	e.placeholder_text = "192.168.1.20"
+	e.text_submitted.connect(func(t): _connect(t))
+	c.add_child(e)
+	c.add_child(Look.button(Loc.t("connect"), func(): _connect(e.text)))
+	c.add_child(Look.button(Loc.t("back"), show_menu))
+	_swap("join", Hud.centered(c))
+	Net.search(true)
+	_fill_tables()
+
+func _fill_tables() -> void:
+	for x in _found.get_children():
+		x.queue_free()
+	if Net.tables.is_empty():
+		_found.add_child(Look.label(Loc.t("lan_none"), 16))
+	for ip in Net.tables:
+		var t: Dictionary = Net.tables[ip]
+		_found.add_child(Look.button("%s   %d / %d" % [t.name, t.players, t.size], func(): _connect(ip)))
+
+func _connect(address: String) -> void:
+	address = address.strip_edges()
+	if address == "":
+		return
+	last_address = address
+	if Net.join(address) != OK:
+		message = Loc.t("net_fail")
+		show_menu()
+		return
+	var c := _column()
+	c.add_child(_heading(Loc.t("connecting")))
+	c.add_child(Look.button(Loc.t("back"), show_menu))
+	_swap("connecting", Hud.centered(c))
+
+func _on_started() -> void:
+	table.reset()
+	var h := Hud.new(table)
+	_swap("game", h)
+	hud = h
+	h.leave.connect(show_menu)
+
+func _on_view(v: Dictionary, ev: Array) -> void:
+	table.set_view(v, ev)
+	if hud:
+		hud.set_view(v, ev)
