@@ -1,6 +1,7 @@
 """Generates every card face, the card back and the app icon (original artwork).
-Usage: python tools/make_art.py      (needs Pillow and a serif TTF, see FONT)"""
-import math, os
+Usage: python tools/make_art.py [big]   big = only the large-index phone cards
+           (needs Pillow and a serif TTF, see FONT)"""
+import math, os, sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "cards")
@@ -201,8 +202,33 @@ def save(img, name):
     ImageDraw.Draw(img).rounded_rectangle([0, 0, W*S - 1, H*S - 1], 33 * S, outline=(168, 162, 150), width=3 * S)  # printed edge
     img.resize((W, H), Image.LANCZOS).save(os.path.join(OUT, name + ".png"), optimize=True)
 
-os.makedirs(OUT, exist_ok=True)
+def big(text, suit, art=None):
+    """Large-index face for cards on the table of a phone: the left 40% says it all."""
+    img = blank(); col = COL[suit]
+    f = ImageFont.truetype(FONT, 270 * S); m = Image.new("L", (900 * S, 400 * S), 0)
+    ImageDraw.Draw(m).text((450 * S, 200 * S), text, font=f, fill=255, anchor="mm"); m = m.crop(m.getbbox())
+    h = 205 * S if text not in "QJ" else 225 * S; w = min(int(m.width * h / m.height), 172 * S)
+    m = m.resize((w, h), Image.LANCZOS); img.paste(col, (int(106 * S - w / 2), 38 * S), m)
+    pip(img, suit, 106, 350, 172)
+    if art: a = art.crop((96*S, 76*S, 404*S, 624*S)).resize((250 * S, 445 * S), Image.LANCZOS); img.paste(a, (222 * S, 228 * S))
+    else: pip(img, suit, 345, 520, 270)
+    return img
+
+def big_joker(art):
+    img = blank(); a = art.crop((74*S, 96*S, 426*S, 546*S))
+    img.paste(a.resize((190 * S, 243 * S), Image.LANCZOS), (12 * S, 36 * S))
+    f = ImageFont.truetype(FONT, 100 * S)
+    for i, ch in enumerate("JKR"): ImageDraw.Draw(img).text((106 * S, (345 + i * 105) * S), ch, font=f, fill=INK, anchor="mm")
+    img.paste(a.resize((262 * S, 335 * S), Image.LANCZOS), (216 * S, 330 * S))
+    return img
+
+os.makedirs(os.path.join(OUT, "big"), exist_ok=True)
 names = {1: "A", 11: "J", 12: "Q", 13: "K"}
+for suit in SUITS:
+    for r in range(1, 14):
+        t = names.get(r, str(r)); save(big(t, suit, court(t, suit) if r > 10 else None), "big/%s%02d" % (suit, r))
+save(big_joker(joker(RED, RED)), "big/joker_red"); save(big_joker(joker(BLACK, BLUE)), "big/joker_black")
+if "big" in sys.argv: sys.exit()
 for si, suit in enumerate(SUITS):
     for r in range(1, 14):
         t = names.get(r, str(r))

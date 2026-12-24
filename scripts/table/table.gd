@@ -9,10 +9,12 @@ signal changed                     # selection or staging changed
 
 const FELT := Vector2(7.0, 4.2)
 const HAND_DEPTH := 5.9
-const ON_TABLE := 1.12               # cards lying on the felt are drawn a little larger
-const STOCK_AT := Vector3(-0.55, 0, -0.35)
-const DISCARD_AT := Vector3(0.55, 0, -0.35)
 const MAX_DISCARD_SHOWN := 14
+
+# On a phone the cards on the felt are larger, with a big index.
+var on_table := 1.42 if Look.phone else 1.12
+var stock_at := Vector3(-0.6, 0, -0.5) if Look.phone else Vector3(-0.55, 0, -0.35)
+var discard_at := Vector3(0.6, 0, -0.5) if Look.phone else Vector3(0.55, 0, -0.35)
 
 var view := {}
 var order: Array = []              # my hand, in the order I arranged it
@@ -38,7 +40,7 @@ func _ready() -> void:
 	_stock = Card3D.new()
 	_root.add_child(_stock)
 	_stock.set_process(false)
-	for p in [STOCK_AT, DISCARD_AT]:
+	for p in [stock_at, discard_at]:
 		var g := MeshInstance3D.new()
 		g.mesh = Card3D.mesh_shared()
 		var m := StandardMaterial3D.new()
@@ -46,7 +48,7 @@ func _ready() -> void:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.albedo_color = Color(1, 0.8, 0.3, 0)
 		g.material_override = m
-		g.scale = Vector3(1.3, 0.5, 1.25)
+		g.scale = Vector3(1.16 * on_table, 0.5, 1.116 * on_table)
 		g.position = p + Vector3(0, 0.004, 0)
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_root.add_child(g)
@@ -244,14 +246,20 @@ func _in_hand(i: int, count: int, raise: float) -> Transform3D:
 	return Transform3D(b * Basis(Vector3.UP, -u * 0.011), p)
 
 func _flat(p: Vector3, yaw := 0.0) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(ON_TABLE, 1, ON_TABLE)), p)
+	return Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(on_table, 1, on_table)), p)
 
 ## Lays melds in rows inside a player's part of the table.
 func _meld_spots(place: String, sizes: Array) -> Array:
 	var zone: Rect2 = {"me": Rect2(-4.6, 0.72, 9.2, 2.05), "top": Rect2(-3.9, -3.55, 7.8, 2.05),
 		"left": Rect2(-6.1, -1.45, 4.7, 2.1), "right": Rect2(1.4, -1.45, 4.7, 2.1)}[place]
 	var step := 0.28
-	var cw := Card3D.W * ON_TABLE
+	var gap := 1.02                  # between rows
+	if Look.phone:                   # rows may overlap: the index at the top stays visible
+		step = 0.36
+		gap = 0.72
+		zone = {"me": Rect2(-5.2, 0.3, 10.4, 2.05), "top": Rect2(-4.9, -3.55, 6.85, 2.05),
+			"left": Rect2(-6.1, -1.69, 4.8, 2.05), "right": Rect2(1.35, -1.69, 4.8, 2.05)}[place]
+	var cw := Card3D.W * on_table
 	var rows := []
 	for attempt in 8:
 		rows = [[]]
@@ -263,24 +271,29 @@ func _meld_spots(place: String, sizes: Array) -> Array:
 				x = 0.0
 			rows[-1].append([i, w])
 			x += w + 0.16
-		if rows.size() * 1.02 <= zone.size.y + 0.1:
+		if rows.size() * gap <= zone.size.y + 0.1 - (0.5 if Look.phone else 0.0):
 			break
 		step *= 0.88
-	var rh := minf(1.02, zone.size.y / rows.size())
+	var rh := minf(1.27 if Look.phone and rows.size() == 1 else gap, zone.size.y / rows.size())
 	var out := []
 	out.resize(sizes.size())
-	var top := zone.position.y + Card3D.H * ON_TABLE / 2
-	if place in ["left", "right"]:
+	var top := zone.position.y + Card3D.H * on_table / 2
+	if Look.phone:
+		if place in ["left", "right"]:   # rows grow away from my own melds
+			top += (2 - rows.size()) * rh if rows.size() > 1 else 0.72
+	elif place in ["left", "right"]:
 		top = -0.4 - (rows.size() - 1) * rh / 2
 	for r in rows.size():
 		var total := -0.16
 		for e in rows[r]:
 			total += e[1] + 0.16
 		var x := zone.get_center().x - total / 2
+		if Look.phone and place == "top":   # centred, but clear of the name tag
+			x = minf(-total / 2, zone.end.x - total)
 		for e in rows[r]:
 			var line := []
 			for k in sizes[e[0]]:
-				var p := Vector3(x + cw / 2 + k * step, 0.008 + k * 0.009 + r * 0.004, top + r * rh)
+				var p := Vector3(x + cw / 2 + k * step, 0.008 + k * 0.009 + r * (0.05 if Look.phone else 0.004), top + r * rh)
 				line.append(_flat(p, sin(e[0] * 7.3 + k * 2.1) * 0.012))
 			out[e[0]] = line
 			x += e[1] + 0.16
@@ -361,7 +374,7 @@ func layout(actor := {}, dealt := false) -> void:
 	for i in shown.size():
 		var c: int = shown[i]
 		var j := Vector3(sin(c * 3.7) * 0.07, 0.006 + i * 0.009, cos(c * 5.1) * 0.06)
-		goal[c] = _flat(DISCARD_AT + j, sin(c * 2.3) * 0.3)
+		goal[c] = _flat(discard_at + j, sin(c * 2.3) * 0.3)
 	var owners := {}
 	var fits := _fitting()
 	for seat in view.names.size():
@@ -397,7 +410,7 @@ func layout(actor := {}, dealt := false) -> void:
 			node.free_on_arrival = true
 		else:
 			node.queue_free()
-	var deck := STOCK_AT + Vector3(0, 0.25, 0)
+	var deck := stock_at + Vector3(0, 0.25, 0)
 	var flip := Basis(Vector3.BACK, PI)
 	for c in goal:
 		var mine: bool = hand.has(c)
@@ -420,6 +433,7 @@ func layout(actor := {}, dealt := false) -> void:
 			node.sound = "place"
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if mine else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		node.layers = 3 if mine else 1
+		node.big = Look.phone and not mine
 		if mine:
 			node.tint = Color(1.0, 0.94, 0.74) if c == view.taken or c == _fresh else Color.WHITE
 		elif not owners.has(c):
@@ -447,7 +461,7 @@ func layout(actor := {}, dealt := false) -> void:
 				list[i].fly(_held(seat, i, want), 0.45)
 	_stock.visible = view.stock > 0
 	var thick: float = view.stock * 0.6
-	_stock.transform = Transform3D(flip.scaled(Vector3(ON_TABLE, maxf(thick, 1), ON_TABLE)), STOCK_AT + Vector3(0, thick * Card3D.T / 2, 0))
+	_stock.transform = Transform3D(flip.scaled(Vector3(on_table, maxf(thick, 1), on_table)), stock_at + Vector3(0, thick * Card3D.T / 2, 0))
 
 ## Melds that accept the single selected or dragged card.
 func _fitting() -> Dictionary:
@@ -489,17 +503,22 @@ func _hand_at(at: Vector2) -> int:
 
 ## {kind: meld|staged|stock|discard|none, ...}
 func _table_at(at: Vector2) -> Dictionary:
+	var found := {}
+	var height := -1.0
 	for i in view.melds.size():
 		for c in view.melds[i].cards:
-			if _cards.has(c) and _hit(_cards[c], at):
+			if _cards.has(c) and _cards[c].position.y > height and _hit(_cards[c], at):
+				height = _cards[c].position.y       # rows can overlap: the top card wins
 				var mid: Vector2 = cam.unproject_position((_cards[view.melds[i].cards[0]].position + _cards[view.melds[i].cards[-1]].position) / 2)
-				return {"kind": "meld", "i": i, "side": -1 if at.x < mid.x else 1}
+				found = {"kind": "meld", "i": i, "side": -1 if at.x < mid.x else 1}
+	if not found.is_empty():
+		return found
 	for i in staged.size():
 		for c in staged[i]:
 			if _hit(_cards[c], at):
 				return {"kind": "staged", "i": i}
-	var ds := cam.unproject_position(DISCARD_AT)
-	var st := cam.unproject_position(STOCK_AT)
+	var ds := cam.unproject_position(discard_at)
+	var st := cam.unproject_position(stock_at)
 	var r := absf(st.x - ds.x) * 0.5
 	if absf(at.x - ds.x) < r and absf(at.y - ds.y) < r * 1.35:
 		return {"kind": "discard"}

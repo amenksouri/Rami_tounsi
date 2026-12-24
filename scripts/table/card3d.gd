@@ -11,6 +11,11 @@ static var _back: StandardMaterial3D
 static var _edge: StandardMaterial3D
 
 var id := -1
+var big := false:                  # large-index face, for table cards on a phone
+	set(v):
+		if v != big:
+			big = v
+			_retint()
 var tint := Color.WHITE:
 	set(v):
 		if v != tint:
@@ -71,8 +76,8 @@ static func _paper(tex: Texture2D) -> StandardMaterial3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
 
-static func face(c: int) -> StandardMaterial3D:
-	var n := Rules.texture_name(c)
+static func face(c: int, large := false) -> StandardMaterial3D:
+	var n := ("big/" if large else "") + Rules.texture_name(c)
 	if not _faces.has(n):
 		_faces[n] = _paper(load("res://assets/cards/%s.png" % n))
 	return _faces[n]
@@ -99,9 +104,9 @@ func _retint() -> void:
 	if id < 0:
 		return
 	if tint == Color.WHITE:
-		set_surface_override_material(0, face(id))
+		set_surface_override_material(0, face(id, big))
 	else:
-		var m: StandardMaterial3D = face(id).duplicate()
+		var m: StandardMaterial3D = face(id, big).duplicate()
 		m.albedo_color = tint
 		set_surface_override_material(0, m)
 

@@ -45,6 +45,7 @@ func _ready() -> void:
 		if x.begins_with("join="): main._connect(x.trim_prefix("join="))
 	if "talk" in a: await get_tree().create_timer(6).timeout; Net.chat("[b]Ena hedher[/b] الله معاك"); main.hud.toggle_chat() if main.hud else null
 	if "perf" in a: await perf()
+	if "crowd" in a: await crowd(); get_tree().quit()
 	if "click" in a: await click_test(); get_tree().quit()
 	if shots != "":
 		while true:
@@ -113,6 +114,23 @@ func card_at(c: int) -> Vector2:   # the visible left strip of a hand card
 func button(id: String) -> Vector2:
 	var b: Button = main.hud._buttons[id]; return b.global_position + b.size / 2
 func expect(ok: bool, what: String) -> void: print("ok   " if ok else "FAIL ", what)
+## A late-game table: every player has opened with many melds.
+func crowd() -> void:
+	var g := Net.state; Net.bot_delay = 9999; Net._bot_timer.stop()
+	var ms := []
+	for s in 4:
+		ms.append([s, range(s * 13, s * 13 + 5)]); ms.append([(s + 1) % 4, range(s * 13 + 5, s * 13 + 9)])
+		ms.append([s, range(52 + s * 13 + 9, 52 + s * 13 + 13)]); ms.append([(s + 2) % 4, [52 + s * 13, 52 + s * 13 + 1, 104 + s]])
+	g.melds = []; g.freich_open = false
+	for m in ms: var b := Rules.build(m[1]); b.owner = m[0]; g.melds.append(b)
+	for s in 4: g.opened[s] = true; g.hands[s] = [57 + s * 13, 56 + s * 13, 55 + s * 13]
+	g.discard = [9, 22, 35]; g.turn = 0; g.phase = "play"; Net._broadcast(); Net._bot_timer.stop()
+	await wait(3); await shot("crowd")
+	var T: Table3D = main.table
+	for i in g.melds.size():      # tapping the index of any meld must pick that meld
+		var hit := T._table_at(at3(T._cards[g.melds[i].cards[0]].transform * Vector3(-0.18, 0, -0.32)))
+		expect(hit.get("i", -1) == i and hit.kind == "meld", "tap on meld %d of seat %d" % [i, g.melds[i].owner])
+
 func click_test() -> void:
 	var T: Table3D = main.table; var g := Net.state; Net.bot_delay = 9999; Net._bot_timer.stop()
 	var c := func(s, r, d := 0): return Rules.make(s, r, d)
@@ -121,7 +139,7 @@ func click_test() -> void:
 	g.discard = [c.call(3, 7, 1)]; g.starter_card = -1; g.turn = 0; g.phase = "draw"; g.freich_open = false
 	Net._events = [{"type": "deal", "seat": 0}]; Net._broadcast(); Net._bot_timer.stop(); await wait(2.6)
 	await shot("dealt")
-	await click(at3(T.STOCK_AT)); await wait(0.6)
+	await click(at3(T.stock_at)); await wait(0.6)
 	expect(g.phase == "play" and T.order.size() == 15, "click on the stock draws")
 	var groups := [hand.slice(0, 4), hand.slice(4, 7), hand.slice(7, 10)]
 	for gr in groups:
@@ -141,10 +159,10 @@ func click_test() -> void:
 	expect(g.melds[0].cards.size() == 5, "drag extends a run")
 	await shot("opened")
 	var two: int = c.call(0, 2)
-	await drag(card_at(two), at3(T.DISCARD_AT)); await wait(0.4)
+	await drag(card_at(two), at3(T.discard_at)); await wait(0.4)
 	expect(g.discard.back() == two and g.turn == g.next_seat(0), "drag to the discard ends the turn")
 	g.turn = 0; g.phase = "draw"; Net._broadcast(); Net._bot_timer.stop(); await wait(0.3)
-	await click(at3(T.DISCARD_AT)); await wait(0.5)
+	await click(at3(T.discard_at)); await wait(0.5)
 	expect(T.view.hand.has(two), "click on the discard takes it")
 	g.hands[0] = [104, two]; g.taken = -1; g.melds[2].cards = [c.call(0, 13), c.call(2, 13), 105]; Net._broadcast(); Net._bot_timer.stop(); await wait(0.5)
 	await click(card_at(two)); await click(button("throw")); await wait(0.6)
