@@ -7,14 +7,15 @@ signal game_started
 signal view_received(view: Dictionary, events: Array)
 signal refused(error: String)
 signal closed(reason: String)
-signal said(seat: int, phrase: int)
+signal said(seat: int, who: String, text: String)
 signal notice(key: String, player: String)
 signal upnp_done(address: String)
 signal tables_changed
 
 const PORT := 47777
 const BEACON_PORT := 47778
-const PROTOCOL := 1
+const PROTOCOL := 2
+const CHAT_MAX := 140
 const BOT_NAMES := ["Sami", "Leïla", "Hédi", "Salma", "Mongi", "Rim"]
 const PHRASES := ["Bravo !", "Aya, fissa3 !", "Ya weldi !", "Mabrouk !", "Yezzi !", "Zal3a !"]
 
@@ -25,6 +26,10 @@ var state: GameState
 var my_seat := 0
 var tables := {}                             # ip -> {name, players, size, seen}
 var bot_delay := 0.95
+var chat_log: Array = []
+var web := OS.has_feature("web")            # browsers play through room codes
+var rooms := Rooms.new()
+var room_code := ""
 
 var _peers: Array = []                       # host: peer id per seat, 0 = bot
 var _events: Array = []
@@ -32,6 +37,7 @@ var _bot_timer := Timer.new()
 var _beacon: PacketPeerUDP
 var _beacon_timer := Timer.new()
 var _listener: PacketPeerUDP
+var _last_chat := {}
 var _upnp: UPNP
 var _upnp_thread: Thread
 
@@ -43,6 +49,11 @@ func _ready() -> void:
 	_beacon_timer.wait_time = 1.5
 	_beacon_timer.timeout.connect(_send_beacon)
 	add_child(_beacon_timer)
+	add_child(rooms)
+	rooms.ready_with.connect(func(c):
+		room_code = c
+		lobby_changed.emit())
+	rooms.failed.connect(func(r): _drop(r))
 	multiplayer.peer_disconnected.connect(_peer_left)
 	multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, PROTOCOL, Loc.player_name))
 	multiplayer.connection_failed.connect(func(): _drop("net_fail"))
@@ -61,6 +72,11 @@ func solo(size: int, options: Dictionary) -> void:
 
 func host(size: int, options: Dictionary) -> int:
 	leave()
+	if web:
+		multiplayer.multiplayer_peer = rooms.host()
+		online = true
+		_make_table(size, options)
+		return OK
 	var p := ENetMultiplayerPeer.new()
 	var err := p.create_server(PORT, 8)
 	if err != OK:
@@ -90,6 +106,10 @@ func _make_table(size: int, options: Dictionary) -> void:
 
 func join(address: String) -> int:
 	leave()
+	if web:
+		multiplayer.multiplayer_peer = rooms.join(Rooms.clean_code(address))
+		online = true
+		return OK
 	var p := ENetMultiplayerPeer.new()
 	var err := p.create_client(address, PORT)
 	if err != OK:
@@ -105,10 +125,14 @@ func leave() -> void:
 	state = null
 	is_host = false
 	_events = []
+	chat_log = []
+	_last_chat = {}
+	room_code = ""
 	if online:
 		online = false
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	rooms.stop()
 	_close_upnp()
 
 func _drop(reason: String) -> void:
@@ -239,7 +263,7 @@ func send(action: Dictionary) -> void:
 		var e := _apply(0, action)
 		if e != "":
 			refused.emit(e)
-	elif online:
+	elif is_linked():
 		_request.rpc_id(1, action)
 
 @rpc("any_peer", "reliable")
@@ -307,30 +331,57 @@ func _bot_step() -> void:
 					push_error("bot move refused: %s %s" % [e, a])
 				return
 
-# ---------------------------------------------------------------- phrases
+# ---------------------------------------------------------------- chat
 
-func say(phrase: int) -> void:
+func chat(text: String) -> void:
+	text = clean_chat(text)
+	if text == "":
+		return
 	if is_host:
-		_spread(0, phrase)
-	elif online:
-		_say.rpc_id(1, phrase)
+		_spread(0, text)
+		_bot_reply()
+	elif is_linked():
+		_chat.rpc_id(1, text)
+
+func is_linked() -> bool:
+	return online and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+static func clean_chat(s: String) -> String:
+	return s.replace("\n", " ").strip_escapes().strip_edges().left(CHAT_MAX)
 
 @rpc("any_peer", "reliable")
-func _say(phrase: int) -> void:
+func _chat(text: String) -> void:
 	var seat := _peers.find(multiplayer.get_remote_sender_id())
-	if is_host and seat >= 0:
-		_spread(seat, phrase)
+	text = clean_chat(text)
+	if not is_host or seat < 0 or text == "":
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_chat.get(seat, -1000) < 300:   # no flooding
+		return
+	_last_chat[seat] = now
+	_spread(seat, text)
 
-func _spread(seat: int, phrase: int) -> void:
-	phrase = clampi(phrase, 0, PHRASES.size() - 1)
+func _spread(seat: int, text: String) -> void:
 	for p in _peers:
 		if p > 1:
-			_said.rpc_id(p, seat, phrase)
-	said.emit(seat, phrase)
+			_said.rpc_id(p, seat, lobby.seats[seat].name, text)
+	_said(seat, lobby.seats[seat].name, text)
 
 @rpc("authority", "reliable")
-func _said(seat: int, phrase: int) -> void:
-	said.emit(seat, clampi(phrase, 0, PHRASES.size() - 1))
+func _said(seat: int, who: String, text: String) -> void:
+	chat_log.append({"name": who, "text": text})
+	if chat_log.size() > 80:
+		chat_log.pop_front()
+	said.emit(seat, who, text)
+
+## Alone at the table, the computer players answer now and then.
+func _bot_reply() -> void:
+	if state == null or _peers.any(func(p): return p > 1) or randf() < 0.35:
+		return
+	var game := state
+	await get_tree().create_timer(randf_range(1.2, 2.6)).timeout
+	if state == game:
+		_spread(randi_range(1, _peers.size() - 1), PHRASES.pick_random())
 
 # ---------------------------------------------------------------- discovery
 
@@ -345,7 +396,7 @@ func search(on: bool) -> void:
 	if _listener:
 		_listener.close()
 		_listener = null
-	if on:
+	if on and not web:
 		_listener = PacketPeerUDP.new()
 		if _listener.bind(BEACON_PORT) != OK:
 			_listener = null

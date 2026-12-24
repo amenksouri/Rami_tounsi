@@ -18,6 +18,9 @@ var _ask_key := ""
 var _scores: Control
 var _bubbles := {}
 var _score_wait := 0
+var _chat_button: Button
+var _chat: ChatPanel
+var _unread := 0
 
 
 func _init(t: Table3D) -> void:
@@ -36,15 +39,8 @@ func _ready() -> void:
 	add_child(right)
 	right.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, 12)
 	right.grow_horizontal = GROW_DIRECTION_BEGIN
-	var say := MenuButton.new()
-	say.text = Loc.t("say")
-	say.flat = false
-	for i in Net.PHRASES.size():
-		say.get_popup().add_item(Net.PHRASES[i], i)
-	say.get_popup().id_pressed.connect(func(i): Net.say(i))
-	for s in ["normal", "hover", "pressed"]:
-		say.add_theme_stylebox_override(s, get_theme_stylebox(s, "Button"))
-	right.add_child(say)
+	_chat_button = Look.button(Loc.t("chat"), toggle_chat)
+	right.add_child(_chat_button)
 	right.add_child(Look.button(Loc.t("rules"), func(): add_child(rules_panel())))
 	right.add_child(Look.button(Loc.t("music"), func(): Loc.music = not Loc.music; Loc.save()))
 	right.add_child(Look.button(Loc.t("sound"), func(): Loc.sound = not Loc.sound; Loc.save()))
@@ -75,7 +71,10 @@ func _ready() -> void:
 	table.changed.connect(refresh)
 	table.toast.connect(func(k): toast(Loc.t(k), true))
 	Net.refused.connect(_on_refused)
-	Net.said.connect(bubble)
+	Net.said.connect(_on_said)
+	_chat = ChatPanel.new()
+	_chat.visible = false
+	add_child(_chat)
 	Net.notice.connect(func(k, who): toast(Loc.t(k) % who))
 
 func _on_refused(e: String) -> void:
@@ -96,7 +95,26 @@ func toast(text: String, bad := false) -> void:
 	tw.tween_property(p, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(p.queue_free)
 
-func bubble(seat: int, phrase: int) -> void:
+func toggle_chat() -> void:
+	_chat.visible = not _chat.visible
+	_unread = 0
+	_chat_button.text = Loc.t("chat")
+	if _chat.visible:
+		_chat.focus()
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e.is_pressed() and not e.is_echo():
+		if e.keycode in [KEY_ENTER, KEY_KP_ENTER] and not _chat.visible or e.keycode == KEY_ESCAPE and _chat.visible:
+			toggle_chat()
+
+func _on_said(seat: int, _who: String, text: String) -> void:
+	if not _chat.visible:
+		_unread += 1
+		_chat_button.text = "%s (%d)" % [Loc.t("chat"), _unread]
+	Sfx.play("place", -14)
+	bubble(seat, text)
+
+func bubble(seat: int, text: String) -> void:
 	if seat >= _plates.size():
 		return
 	if _bubbles.has(seat) and is_instance_valid(_bubbles[seat]):
@@ -104,7 +122,7 @@ func bubble(seat: int, phrase: int) -> void:
 	var p := PanelContainer.new()
 	p.mouse_filter = MOUSE_FILTER_IGNORE
 	p.add_theme_stylebox_override("panel", Look.box(Look.CREAM, Look.RED, 2, 14, 10))
-	p.add_child(Look.label(Net.PHRASES[phrase], 18, Color(0.2, 0.08, 0.06)))
+	p.add_child(Look.label(text if text.length() <= 42 else text.left(40) + "…", 17, Color(0.2, 0.08, 0.06)))
 	add_child(p)
 	_bubbles[seat] = p
 	var tw := p.create_tween()
@@ -231,6 +249,7 @@ func _process(_d: float) -> void:
 	_bar.reset_size()
 	_status.reset_size()
 	_sortbar.reset_size()
+	_chat.position = Vector2(size.x - _chat.size.x - 12, 62)
 	var y := size.y * 0.7
 	_bar.position = Vector2(size.x / 2 - _bar.size.x / 2, y - 22)
 	_status.position = Vector2(size.x / 2 - _status.size.x / 2, y - 54)

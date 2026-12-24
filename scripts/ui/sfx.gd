@@ -4,6 +4,8 @@ extends Node
 var _pool: Array[AudioStreamPlayer] = []
 var _music: AudioStreamPlayer
 var _streams := {}
+var _track := 0
+const MUSIC := ["music", "music_old"]
 
 func _ready() -> void:
 	for n in ["slide", "place", "shuffle", "turn", "open", "win", "lose"]:
@@ -13,11 +15,9 @@ func _ready() -> void:
 		add_child(p)
 		_pool.append(p)
 	_music = AudioStreamPlayer.new()
-	var m: AudioStreamWAV = load("res://assets/audio/music.wav")
-	m.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	m.loop_begin = 0
-	m.loop_end = int(m.get_length() * m.mix_rate)
-	_music.stream = m
+	_music.finished.connect(func():      # the two pieces alternate
+		_track = 1 - _track
+		_sync())
 	_music.volume_db = -20
 	add_child(_music)
 	Loc.changed.connect(_sync)
@@ -26,6 +26,7 @@ func _ready() -> void:
 func _sync() -> void:
 	if Loc.music != _music.playing:
 		if Loc.music:
+			_music.stream = load("res://assets/audio/%s.wav" % MUSIC[_track])
 			_music.play()
 		else:
 			_music.stop()

@@ -21,6 +21,7 @@ func _ready() -> void:
 		if x.begins_with("lang="): Loc.lang = x.trim_prefix("lang=")
 		if x.begins_with("humans="): humans = int(x.trim_prefix("humans="))
 	demo = "demo" in a
+	Net.said.connect(func(_s, w, t): print("CHAT ", w, ": ", t))
 	fast = "fast" in a
 	if fast: Net.bot_delay = 0.01
 	Net.view_received.connect(_view)
@@ -33,11 +34,16 @@ func _ready() -> void:
 		main._start(false)
 	elif "host" in a:
 		main._start(true)
-		while Net.lobby.seats.filter(func(s): return not s.bot).size() < humans: await get_tree().create_timer(0.1).timeout
+		while Net.lobby.seats.filter(func(s): return not s.bot).size() < humans and not Net.web or Net.web and Net.room_code == "": await get_tree().create_timer(0.1).timeout
+		if Net.web: JavaScriptBridge.eval("localStorage.setItem('room', '%s')" % Net.room_code, true)
+		Net.chat("Asslema, chkoun yal3ab?"); await get_tree().create_timer(1.0).timeout
 		await shot("lobby")
+		while Net.lobby.seats.filter(func(s): return not s.bot).size() < humans: await get_tree().create_timer(0.1).timeout
+		if Net.web: await get_tree().create_timer(4).timeout
 		Net.start_match()
 	for x in a:
 		if x.begins_with("join="): main._connect(x.trim_prefix("join="))
+	if "talk" in a: await get_tree().create_timer(6).timeout; Net.chat("[b]Ena hedher[/b] الله معاك"); main.hud.toggle_chat() if main.hud else null
 	if "perf" in a: await perf()
 	if "click" in a: await click_test(); get_tree().quit()
 	if shots != "":

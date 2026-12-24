@@ -12,6 +12,8 @@ var message := ""
 var upnp_text := ""
 var last_address := ""
 var where := ""
+var lobby_chat: ChatPanel
+var invited := false
 
 
 func _ready() -> void:
@@ -27,6 +29,11 @@ func _ready() -> void:
 	Net.tables_changed.connect(func(): if where == "join": _fill_tables())
 	Net.upnp_done.connect(func(a): upnp_text = Loc.t("upnp_ok") % a if a != "" else Loc.t("upnp_fail"); if where == "lobby": show_lobby())
 	show_menu()
+	if Net.web:                      # opened from an invitation link
+		last_address = Rooms.clean_code(str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('room') || ''", true)))
+		if last_address != "":
+			invited = true
+			show_menu()
 	if not OS.get_cmdline_user_args().is_empty() and ResourceLoader.exists("res://tests/driver.gd"):
 		var d: Node = load("res://tests/driver.gd").new()
 		d.set("main", self)
@@ -47,6 +54,18 @@ func _swap(name_: String, content: Control) -> void:
 	screen = content
 	screen.theme = theme
 	ui.add_child(screen)
+	if name_ != "lobby" and lobby_chat:
+		lobby_chat.queue_free()
+		lobby_chat = null
+	if name_ == "lobby":
+		if not lobby_chat:
+			lobby_chat = ChatPanel.new()
+			lobby_chat.theme = theme
+			ui.add_child(lobby_chat)
+			lobby_chat.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+			lobby_chat.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+			lobby_chat.grow_vertical = Control.GROW_DIRECTION_BOTH
+		ui.move_child(lobby_chat, -1)
 
 func _column(width := 420) -> VBoxContainer:
 	var c := VBoxContainer.new()
@@ -86,6 +105,8 @@ func show_menu() -> void:
 	e.text_changed.connect(func(t): Loc.player_name = t)
 	row.add_child(e)
 	c.add_child(row)
+	if invited:
+		c.add_child(Look.button(Loc.t("room_go") % last_address, func(): Loc.save(); _connect(last_address)))
 	c.add_child(Look.button(Loc.t("solo"), func(): Loc.save(); show_setup(false)))
 	c.add_child(Look.button(Loc.t("host"), func(): Loc.save(); show_setup(true)))
 	c.add_child(Look.button(Loc.t("join"), func(): Loc.save(); show_join()))
@@ -94,7 +115,8 @@ func show_menu() -> void:
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_child(Look.button("Français" if Loc.lang == "en" else "English", func(): Loc.lang = "fr" if Loc.lang == "en" else "en"; Loc.save(); show_menu()))
 	foot.add_child(Look.button(Loc.t("music"), func(): Loc.music = not Loc.music; Loc.save()))
-	foot.add_child(Look.button(Loc.t("quit"), func(): get_tree().quit()))
+	if not Net.web:
+		foot.add_child(Look.button(Loc.t("quit"), func(): get_tree().quit()))
 	c.add_child(foot)
 	_swap("menu", Hud.centered(c))
 
@@ -146,8 +168,21 @@ func show_lobby() -> void:
 	for s in Net.lobby.seats:
 		c.add_child(Look.label("%s%s" % [s.name, "   (%s)" % Loc.t("bot_seat") if s.bot else ""], 20, Look.GOLD if not s.bot else Color(0.7, 0.65, 0.58)))
 	if Net.is_host:
-		c.add_child(_note(Loc.t("share") + "\n" + "   ".join(Net.local_addresses())))
-		if upnp_text != "":
+		if Net.web:
+			if Net.room_code == "":
+				c.add_child(_note(Loc.t("room_wait")))
+			else:
+				c.add_child(_note(Loc.t("room")))
+				c.add_child(_heading(Net.room_code, 40))
+				var copy := Look.button(Loc.t("room_copy"), func(): DisplayServer.clipboard_set(invite_link()))
+				copy.pressed.connect(func(): copy.text = Loc.t("room_copied"))
+				c.add_child(copy)
+				c.add_child(_note(Loc.t("room_tab")))
+		else:
+			c.add_child(_note(Loc.t("share") + "\n" + "   ".join(Net.local_addresses())))
+		if Net.web:
+			pass
+		elif upnp_text != "":
 			c.add_child(_note(upnp_text))
 		else:
 			c.add_child(Look.button(Loc.t("upnp"), func(): upnp_text = Loc.t("upnp_wait"); Net.open_upnp(); show_lobby()))
@@ -159,16 +194,20 @@ func show_lobby() -> void:
 
 var _found: VBoxContainer
 
+func invite_link() -> String:
+	return str(JavaScriptBridge.eval("location.origin + location.pathname", true)) + "?room=" + Net.room_code
+
 func show_join() -> void:
 	var c := _column(480)
 	c.add_child(_heading(Loc.t("join")))
-	c.add_child(Look.label(Loc.t("lan"), 15, Look.GOLD))
 	_found = VBoxContainer.new()
+	if not Net.web:
+		c.add_child(Look.label(Loc.t("lan"), 15, Look.GOLD))
 	c.add_child(_found)
-	c.add_child(Look.label(Loc.t("address"), 15, Look.GOLD))
+	c.add_child(Look.label(Loc.t("room_code" if Net.web else "address"), 15, Look.GOLD))
 	var e := LineEdit.new()
 	e.text = last_address
-	e.placeholder_text = "192.168.1.20"
+	e.placeholder_text = "ABC234" if Net.web else "192.168.1.20"
 	e.text_submitted.connect(func(t): _connect(t))
 	c.add_child(e)
 	c.add_child(Look.button(Loc.t("connect"), func(): _connect(e.text)))
@@ -180,6 +219,8 @@ func show_join() -> void:
 func _fill_tables() -> void:
 	for x in _found.get_children():
 		x.queue_free()
+	if Net.web:
+		return
 	if Net.tables.is_empty():
 		_found.add_child(Look.label(Loc.t("lan_none"), 16))
 	for ip in Net.tables:

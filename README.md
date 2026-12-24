@@ -4,7 +4,15 @@ Tunisian Rami in 3D, made with Godot 4.8. Play alone against the computer, or wi
 
 ![The table](docs/table.jpg)
 
-## Play
+## Play in the browser
+
+**https://amenksouri.github.io/Rami_tounsi/**
+
+Works on a computer, and on a phone held sideways. To play together, one player chooses **Host a table** and sends the six-letter code or the invitation link; the others open the link. The host's browser deals the cards, so it must stay open.
+
+Browser players meet browser players, and downloaded games meet downloaded games; the two cannot share a table.
+
+## Play the downloaded version
 
 Download the zip for your system from the **Releases** page, extract it and start `RamiTounsi`. Nothing to install. Windows may warn that the publisher is unknown, because the program is not signed.
 
@@ -17,11 +25,12 @@ Download the zip for your system from the **Releases** page, extract it and star
 | Extend a meld or take a joker back | Drag the card onto the meld |
 | Throw | Drag the card to the discard |
 | Arrange your hand | Drag cards, or use the sort buttons |
+| Chat | **Chat** button or Enter; Escape closes it |
 | Full screen | F11 |
 
 When a joker fits several places, the order of the cards in your hand decides.
 
-## Play with friends
+## Play with friends (downloaded version)
 
 One player chooses **Host a table**, the others **Join a table**. Empty seats are played by the computer. If someone drops out, the computer takes over until they rejoin with the same name.
 
@@ -30,6 +39,10 @@ One player chooses **Host a table**, the others **Join a table**. Empty seats ar
 - **If neither works** (many mobile and shared connections block incoming traffic): install the same virtual network such as Tailscale or Radmin VPN on each computer, and join with the host's address on it.
 
 The host's computer deals and checks every move, and each player only receives their own cards. Only the host could cheat, by modifying the game.
+
+## How browser rooms work
+
+GitHub Pages only serves files, so there is no game server. Players are linked directly with WebRTC. Two public MQTT brokers (EMQX and HiveMQ) introduce them, with messages encrypted using the room code, and public STUN servers (Google and Cloudflare) help find a route. Players in the same room can learn each other's IP address, as in any direct connection. Some company or mobile networks block direct links; try another network if joining fails.
 
 ## Rules used
 
@@ -55,10 +68,18 @@ godot --path . -- solo click                           # drives the real interfa
 godot --headless --path . --export-release Windows build/windows/RamiTounsi.exe
 ```
 
+### Publish the browser version
+
+```
+godot --headless --path . --export-release Web build/web/index.html
+```
+
+Push the content of `build/web` to the `gh-pages` branch. In the repository, **Settings > Pages** must use **Deploy from a branch**, `gh-pages`, `/ (root)`.
+
 | Folder | Content |
 | --- | --- |
 | `scripts/core` | Rules, match state, computer player (no display code) |
-| `scripts/net` | Hosting, joining, discovery |
+| `scripts/net` | Hosting, joining, discovery, browser rooms, chat |
 | `scripts/table`, `scripts/ui` | 3D table, menus, texts |
 | `tools` | Python scripts that generate the cards, sounds and textures |
 

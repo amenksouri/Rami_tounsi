@@ -60,3 +60,33 @@ mus[:4 * sr] += mus[N:N + 4 * sr]; mus = mus[:N]   # tail wraps round so the loo
 wet = mus.copy()
 for d, g in ((.031, .3), (.047, .25), (.083, .18), (.127, .12)): wet += g * np.roll(mus, int(d * sr))
 save("music", wet, .7, sr)
+
+# second piece: bowed melody over oud and bendir in 6/8, as heard through an old 78 rpm disc
+rng = np.random.default_rng(1932); e8 = .235; bars = 40; N = int(bars * 6 * e8 * sr); mus = np.zeros(N + 3 * sr)
+deg = [196.0, 220.0, 233.1, 277.2, 293.7, 329.6, 349.2, 392.0, 440.0]   # Hijaz on A, with the G below
+def bow(f, t):
+    n = int(t * sr); tt = np.arange(n) / sr
+    ph = 2 * np.pi * np.cumsum(f * (1 - .02 * np.exp(-tt / .03)) * (1 + .007 * np.sin(2 * np.pi * 5.6 * tt) * np.minimum(tt / .25, 1))) / sr
+    x = sum(np.sin(k * ph) * a for k, a in ((1, 1), (2, .7), (3, .5), (4, .32), (5, .2), (6, .1)))
+    return x * np.minimum(tt / .035, 1) * np.minimum((t - tt) / .06, 1)
+A = [(1, 2), (2, 1), (3, 2), (2, 1), (4, 3), (3, 1), (2, 1), (1, 1), (2, 2), (3, 1), (2, 1), (1, 1), (0, 1), (1, 6)]
+B = [(4, 2), (5, 1), (6, 2), (5, 1), (7, 3), (6, 1), (5, 1), (4, 1), (5, 1), (4, 1), (3, 1), (4, 1), (3, 1), (2, 1), (1, 6)]
+C = [(4, 3), (4, 1), (5, 1), (4, 1), (3, 2), (4, 1), (3, 1), (2, 1), (1, 1), (2, 1), (3, 1), (2, 1), (1, 1), (2, 1), (0, 1), (1, 6)]
+bar = 4
+for part in (A, A, B, A, None, C, C, B, A):
+    if part is None: bar += 4; continue
+    t = 0
+    for d, l in part:
+        add(bow(deg[d], l * e8 * .96), (bar * 6 + t) * e8, .16)
+        add(pluck(deg[d] / 2, 1.0, sr, .995), (bar * 6 + t) * e8, .5); t += l
+    bar += 4
+for b in range(bars):
+    for at, kind in ((0, 1), (2, 0), (3, 1), (4, 0), (5, 0)):
+        n = int(.25 * sr); tt = np.arange(n) / sr
+        h = np.sin(2 * np.pi * 95 * tt) * np.exp(-tt / .07) if kind else band(rng.standard_normal(n), 900, 3200, sr) * np.exp(-tt / .02) * .3
+        add(h, (b * 6 + at) * e8, .45)
+    add(pluck(110, 1.6, sr, .997), b * 6 * e8, .6)
+mus[:3 * sr] += mus[N:N + 3 * sr]; mus = band(mus[:N], 230, 3300, sr); mus /= np.abs(mus).max()
+mus += band(rng.standard_normal(N), 500, 5000, sr) * .006
+pops = np.zeros(N); pops[rng.integers(0, N, bars * 9)] = rng.uniform(-1, 1, bars * 9); mus += band(pops, 800, 6000, sr) * .25
+save("music_old", np.tanh(mus * 1.4), .6, sr)
