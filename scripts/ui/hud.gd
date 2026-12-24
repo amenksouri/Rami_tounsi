@@ -74,8 +74,20 @@ func _ready() -> void:
 	Net.said.connect(_on_said)
 	_chat = ChatPanel.new()
 	_chat.visible = false
+	_fit_notch()
+	get_viewport().size_changed.connect(_fit_notch)
 	add_child(_chat)
 	Net.notice.connect(func(k, who): toast(Loc.t(k) % who))
+
+## Keeps the interface clear of a phone's camera notch.
+func _fit_notch() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	var safe := DisplayServer.get_display_safe_area()
+	var win := Vector2(DisplayServer.window_get_size())
+	var k := get_viewport_rect().size.x / win.x
+	offset_left = maxf(0, safe.position.x * k)
+	offset_right = -maxf(0, (win.x - safe.end.x) * k)
 
 func _on_refused(e: String) -> void:
 	toast(Loc.t(e), true)
@@ -238,7 +250,7 @@ func _process(_d: float) -> void:
 		if pl == "me":
 			r.position = Vector2(14, size.y * 0.728 - r.size.y / 2)
 		else:
-			var c := table.cam.unproject_position(table.seat_point(pl) + Vector3(0, 0, 0))
+			var c := table.cam.unproject_position(table.seat_point(pl)) - position
 			var off: Vector2 = {"top": Vector2(210, -6), "left": Vector2(0, -150), "right": Vector2(0, -150)}[pl]
 			r.position = (c + off - r.size / 2).clamp(Vector2(8, 58), size - r.size - Vector2(8, 8))
 			if pl == "top":
@@ -253,7 +265,7 @@ func _process(_d: float) -> void:
 	var y := size.y * 0.7
 	_bar.position = Vector2(size.x / 2 - _bar.size.x / 2, y - 22)
 	_status.position = Vector2(size.x / 2 - _status.size.x / 2, y - 54)
-	_sortbar.position = Vector2(size.x - _sortbar.size.x - 14, y - _sortbar.size.y - 30)
+	_sortbar.position = Vector2(size.x - _sortbar.size.x - 14, y - _sortbar.size.y - (66 if size.x < 1200 else 30))
 	_toasts.reset_size()
 	_toasts.position = Vector2(size.x / 2 - _toasts.size.x / 2, size.y * 0.2)
 
@@ -314,7 +326,8 @@ static func rules_panel() -> Control:
 	var r := RichTextLabel.new()
 	r.bbcode_enabled = true
 	r.text = Loc.rules_text()
-	r.custom_minimum_size = Vector2(820, 500)
+	r.custom_minimum_size = Vector2(820, 400 if Look.phone else 500)
+	r.scroll_active = true
 	col.add_child(r)
 	var root := centered(col)
 	var b := Look.button(Loc.t("back"), func(): root.queue_free(), 160)

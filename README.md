@@ -30,6 +30,10 @@ Download the zip for your system from the **Releases** page, extract it and star
 
 When a joker fits several places, the order of the cards in your hand decides.
 
+### Android
+
+Copy `RamiTounsi.apk` to the phone, open it, and allow installation from this source when Android asks. Android 7 or later. The app shares tables with the Windows and Linux versions on the same Wi-Fi. For online rooms with a code, use the browser version.
+
 ## Play with friends (downloaded version)
 
 One player chooses **Host a table**, the others **Join a table**. Empty seats are played by the computer. If someone drops out, the computer takes over until they rejoin with the same name.

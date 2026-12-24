@@ -28,6 +28,9 @@ func _ready() -> void:
 		Net.chat(t)
 		_line.clear())
 	col.add_child(_line)
+	if Look.phone:                    # stay above the on-screen keyboard
+		col.move_child(_line, 0)
+		_log.custom_minimum_size.y = 130
 	for m in Net.chat_log:
 		_add(m.name, m.text)
 	Net.said.connect(func(_s, who, text): _add(who, text))

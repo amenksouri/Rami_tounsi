@@ -17,6 +17,10 @@ var invited := false
 
 
 func _ready() -> void:
+	Look.phone = Look.is_phone()
+	if Look.phone:
+		get_window().content_scale_factor = 1.2
+	get_tree().quit_on_go_back = false
 	theme = Look.theme()
 	table = Table3D.new()
 	add_child(table)
@@ -38,6 +42,13 @@ func _ready() -> void:
 		var d: Node = load("res://tests/driver.gd").new()
 		d.set("main", self)
 		add_child(d)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:      # Android back button
+		if where == "menu":
+			get_tree().quit()
+		elif where != "game":                        # never leave a match by accident
+			show_menu()
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if e.is_pressed() and e.keycode == KEY_F11:

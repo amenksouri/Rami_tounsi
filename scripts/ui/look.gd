@@ -6,6 +6,11 @@ const GOLD := Color(0.93, 0.74, 0.36)
 const CREAM := Color(0.97, 0.93, 0.84)
 const RED := Color(0.62, 0.1, 0.13)
 
+static var phone := false      # bigger buttons and touch-friendly layout
+
+static func is_phone() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") or "phone" in OS.get_cmdline_user_args()
+
 static func box(bg: Color, border := Color.TRANSPARENT, width := 0, radius := 10, pad := 12) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
