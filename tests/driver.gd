@@ -1,6 +1,6 @@
 extends Node
 ## Development helper, active only with arguments after "--":
-##   solo|host|join=IP   demo (play my seat like a bot)   fast   shots=DIR   for=SECONDS
+##   solo|host|join=IP|join=CODE   online|local   demo (play my seat like a bot)   fast   shots=DIR   for=SECONDS
 var main: Node
 var shots := ""
 var demo := false
@@ -21,6 +21,7 @@ func _ready() -> void:
 		if x.begins_with("lang="): Loc.lang = x.trim_prefix("lang=")
 		if x.begins_with("humans="): humans = int(x.trim_prefix("humans="))
 	demo = "demo" in a
+	Loc.online = "online" in a
 	Net.said.connect(func(_s, w, t): print("CHAT ", w, ": ", t))
 	fast = "fast" in a
 	if fast: Net.bot_delay = 0.01
@@ -34,7 +35,8 @@ func _ready() -> void:
 		main._start(false)
 	elif "host" in a:
 		main._start(true)
-		while Net.lobby.seats.filter(func(s): return not s.bot).size() < humans and not Net.web or Net.web and Net.room_code == "": await get_tree().create_timer(0.1).timeout
+		while Net.lobby.seats.filter(func(s): return not s.bot).size() < humans and not Net.by_code or Net.by_code and Net.room_code == "": await get_tree().create_timer(0.1).timeout
+		if Net.by_code: print("ROOM ", Net.room_code)
 		if Net.web: JavaScriptBridge.eval("localStorage.setItem('room', '%s')" % Net.room_code, true)
 		Net.chat("Asslema, chkoun yal3ab?"); await get_tree().create_timer(1.0).timeout
 		await shot("lobby")
@@ -171,4 +173,12 @@ func click_test() -> void:
 	expect(g.phase == "round_end" and main.hud._scores != null, "scores are shown"); await shot("scores")
 	Net.next_round(); await wait(0.4); g.freich_open = true; g.act(1, {"do": "freich"}); Net._broadcast(); Net._bot_timer.stop(); await wait(2.5); await shot("freich")
 	expect(main.hud._ask != null, "freich question"); main.show_menu(); await wait(0.3); main.show_setup(true); await wait(0.3); await shot("setup")
+	for on in [true, false]:
+		var sw: Control = main.screen.find_child("Mode", true, false).get_child(1 if on else 0)
+		await click(sw.global_position + sw.size / 2); await wait(0.2)
+		expect(Loc.online == on, "host screen: %s" % ("online" if on else "local"))
+		if on: await shot("setup_online")
+		main.show_join(); await wait(0.3); await shot("join_online" if on else "join_local")
+		expect((Net._listener == null) == on, "only local mode searches the network"); main.show_setup(true); await wait(0.2)
+	Loc.online = true; main.show_join(); main._connect("AB2"); expect(main.where == "join" and not Net.online, "short code refused")
 	Loc.lang = "en"; main.show_menu(); await wait(0.2); main.screen.add_child(Hud.rules_panel()); await wait(0.3); await shot("rules")

@@ -9,6 +9,7 @@ var lang := "fr"
 var player_name := ""
 var music := true
 var sound := true
+var online := true                # last choice between an online and a local table
 
 const TXT := {
 	"subtitle": ["Le rami du café, comme à la maison", "The café card game, just like home"],
@@ -41,6 +42,12 @@ const TXT := {
 	"note_zal3a": ["Zal3a : %s a donné la carte de fermeture (+50)", "Zal3a: %s fed the closing card (+50)"], "note_tafdhil": ["Tafdhil : %s reçoit un joker (+100)", "Tafdhil: %s gets a joker (+100)"], "note_sec": ["Rami sec de %s : points doublés", "Rami sec by %s: double points"],
 	"ev_open": ["%s ouvre avec %d", "%s opens with %d"], "ev_rebuild": ["La défausse est remélangée", "The discard pile is reshuffled"], "ev_swap": ["%s récupère un joker", "%s takes a joker back"], "ev_yes": ["%s : freich !", "%s: freich!"], "ev_no": ["%s : kamel", "%s: kamel"], "ev_left": ["%s est parti, l'ordinateur joue à sa place", "%s left, the computer takes over"], "ev_joined": ["%s est revenu", "%s is back"],
 	"chat": ["Discussion", "Chat"], "chat_hint": ["Écrire un message…", "Write a message…"],
+	"mode_local": ["Local", "Local"], "mode_online": ["En ligne", "Online"],
+	"local_note": ["Même Wi-Fi, sans Internet. Application Android et Windows.", "Same Wi-Fi, no Internet needed. Android and Windows apps."],
+	"online_note": ["Par Internet, avec un code : téléphone, PC, navigateur.", "Over the Internet, with a code: phone, PC, browser."],
+	"online_none": ["Le mode en ligne n'est pas disponible sur cet appareil. Utilisez la version navigateur.", "Online mode is not available on this device. Use the browser version."],
+	"room_app": ["Gardez le jeu ouvert à l'écran : c'est lui qui distribue les cartes.", "Keep the game open on screen: it deals the cards."],
+	"code_bad": ["Le code du salon a 6 caractères.", "A room code has 6 characters."], "room_hint": ["Code ou lien", "Code or link"],
 	"room": ["Code à donner à vos amis :", "Code to give your friends:"], "room_wait": ["Création du salon…", "Creating the room…"], "room_copy": ["Copier le lien d'invitation", "Copy the invitation link"], "room_copied": ["Lien copié", "Link copied"],
 	"room_tab": ["Gardez cet onglet visible : c'est lui qui distribue les cartes.", "Keep this tab visible: it deals the cards."], "room_code": ["Code du salon", "Room code"], "room_go": ["Rejoindre le salon %s", "Join room %s"], "room_none": ["Ce salon n'existe pas ou a été fermé.", "That room does not exist or was closed."],
 	 "music": ["Musique", "Music"], "sound": ["Sons", "Sounds"], "fullscreen": ["Plein écran", "Full screen"],
@@ -127,6 +134,7 @@ func _ready() -> void:
 		player_name = str(c.get_value("ui", "name", ""))
 		music = bool(c.get_value("ui", "music", true))
 		sound = bool(c.get_value("ui", "sound", true))
+		online = bool(c.get_value("ui", "online", true))
 
 func save() -> void:
 	var c := ConfigFile.new()
@@ -134,6 +142,7 @@ func save() -> void:
 	c.set_value("ui", "name", player_name)
 	c.set_value("ui", "music", music)
 	c.set_value("ui", "sound", sound)
+	c.set_value("ui", "online", online)
 	c.save(FILE)
 	changed.emit()
 

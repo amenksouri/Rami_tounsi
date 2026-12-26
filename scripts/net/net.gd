@@ -27,7 +27,8 @@ var my_seat := 0
 var tables := {}                             # ip -> {name, players, size, seen}
 var bot_delay := 0.95
 var chat_log: Array = []
-var web := OS.has_feature("web")            # browsers play through room codes
+var web := OS.has_feature("web")            # browsers can only play online
+var by_code := false                         # this table is online (room code), not on the local network
 var rooms := Rooms.new()
 var room_code := ""
 
@@ -70,9 +71,14 @@ func solo(size: int, options: Dictionary) -> void:
 	_make_table(size, options)
 	start_match()
 
-func host(size: int, options: Dictionary) -> int:
+## Online tables need WebRTC: built into browsers, an add-on elsewhere (absent on 32-bit phones).
+func can_online() -> bool:
+	return web or ClassDB.class_exists("WebRTCLibPeerConnection")
+
+func host(size: int, options: Dictionary, code := web) -> int:
 	leave()
-	if web:
+	by_code = code
+	if by_code:
 		multiplayer.multiplayer_peer = rooms.host()
 		online = true
 		_make_table(size, options)
@@ -104,10 +110,14 @@ func _make_table(size: int, options: Dictionary) -> void:
 	lobby = {"seats": seats, "options": options}
 	lobby_changed.emit()
 
-func join(address: String) -> int:
+func join(address: String, code := web) -> int:
 	leave()
-	if web:
-		multiplayer.multiplayer_peer = rooms.join(Rooms.clean_code(address))
+	by_code = code
+	if by_code:
+		address = Rooms.clean_code(address)
+		if address.length() != Rooms.CODE_LENGTH:
+			return ERR_INVALID_PARAMETER
+		multiplayer.multiplayer_peer = rooms.join(address)
 		online = true
 		return OK
 	var p := ENetMultiplayerPeer.new()

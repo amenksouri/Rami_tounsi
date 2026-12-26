@@ -3,3 +3,5 @@
 *.jpg binary
 *.wav binary
 *.ico binary
+*.dll binary
+*.so binary

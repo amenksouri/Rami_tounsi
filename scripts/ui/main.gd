@@ -14,6 +14,7 @@ var last_address := ""
 var where := ""
 var lobby_chat: ChatPanel
 var invited := false
+const PAGE := "https://amenksouri.github.io/Rami_tounsi/"    # invitation links sent from the installed game
 
 
 func _ready() -> void:
@@ -131,9 +132,35 @@ func show_menu() -> void:
 	c.add_child(foot)
 	_swap("menu", Hud.centered(c))
 
+func _online() -> bool:
+	return Net.web or (Loc.online and Net.can_online())
+
+## Local / Online switch at the top of the host and join screens. Browsers are always online.
+func _mode_switch(c: VBoxContainer, refresh: Callable) -> void:
+	if Net.web:
+		return
+	var row := HBoxContainer.new()
+	row.name = "Mode"
+	for on in [false, true]:
+		var chosen: bool = on == _online()
+		var b := Look.button(Loc.t("mode_online" if on else "mode_local"), func():
+			if Loc.online != on:
+				Loc.online = on
+				Loc.save()
+				refresh.call())
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = on and not Net.can_online()
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, Look.box(Color(0.13, 0.4, 0.28) if chosen else Color(0.2, 0.16, 0.15), Look.GOLD if chosen else Look.GOLD.darkened(0.6), 2 if chosen else 1, 8, 8))
+		row.add_child(b)
+	c.add_child(row)
+	c.add_child(_note(Loc.t("online_none" if not Net.can_online() else "online_note" if _online() else "local_note")))
+
 func show_setup(online: bool) -> void:
 	var c := _column(460)
 	c.add_child(_heading(Loc.t("table_options")))
+	if online:
+		_mode_switch(c, func(): show_setup(true))
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 30)
@@ -167,7 +194,7 @@ func _start(online: bool) -> void:
 		Net.solo(size_pick, options.duplicate())
 		return
 	upnp_text = ""
-	if Net.host(size_pick, options.duplicate()) == OK:
+	if Net.host(size_pick, options.duplicate(), _online()) == OK:
 		show_lobby()
 	else:
 		message = Loc.t("net_port") % Net.PORT
@@ -179,7 +206,7 @@ func show_lobby() -> void:
 	for s in Net.lobby.seats:
 		c.add_child(Look.label("%s%s" % [s.name, "   (%s)" % Loc.t("bot_seat") if s.bot else ""], 20, Look.GOLD if not s.bot else Color(0.7, 0.65, 0.58)))
 	if Net.is_host:
-		if Net.web:
+		if Net.by_code:
 			if Net.room_code == "":
 				c.add_child(_note(Loc.t("room_wait")))
 			else:
@@ -188,10 +215,10 @@ func show_lobby() -> void:
 				var copy := Look.button(Loc.t("room_copy"), func(): DisplayServer.clipboard_set(invite_link()))
 				copy.pressed.connect(func(): copy.text = Loc.t("room_copied"))
 				c.add_child(copy)
-				c.add_child(_note(Loc.t("room_tab")))
+				c.add_child(_note(Loc.t("room_tab" if Net.web else "room_app")))
 		else:
 			c.add_child(_note(Loc.t("share") + "\n" + "   ".join(Net.local_addresses())))
-		if Net.web:
+		if Net.by_code:
 			pass
 		elif upnp_text != "":
 			c.add_child(_note(upnp_text))
@@ -206,31 +233,36 @@ func show_lobby() -> void:
 var _found: VBoxContainer
 
 func invite_link() -> String:
-	return str(JavaScriptBridge.eval("location.origin + location.pathname", true)) + "?room=" + Net.room_code
+	return (str(JavaScriptBridge.eval("location.origin + location.pathname", true)) if Net.web else PAGE) + "?room=" + Net.room_code
 
 func show_join() -> void:
 	var c := _column(480)
 	c.add_child(_heading(Loc.t("join")))
+	var by_code := _online()
+	_mode_switch(c, show_join)
+	if message != "":
+		c.add_child(_note(message))
+		message = ""
 	_found = VBoxContainer.new()
-	if not Net.web:
+	if not by_code:
 		c.add_child(Look.label(Loc.t("lan"), 15, Look.GOLD))
 	c.add_child(_found)
-	c.add_child(Look.label(Loc.t("room_code" if Net.web else "address"), 15, Look.GOLD))
+	c.add_child(Look.label(Loc.t("room_code" if by_code else "address"), 15, Look.GOLD))
 	var e := LineEdit.new()
-	e.text = last_address
-	e.placeholder_text = "ABC234" if Net.web else "192.168.1.20"
+	e.text = last_address if by_code == (Rooms.clean_code(last_address) == last_address) else ""
+	e.placeholder_text = Loc.t("room_hint") if by_code else "192.168.1.20"
 	e.text_submitted.connect(func(t): _connect(t))
 	c.add_child(e)
 	c.add_child(Look.button(Loc.t("connect"), func(): _connect(e.text)))
 	c.add_child(Look.button(Loc.t("back"), show_menu))
 	_swap("join", Hud.centered(c))
-	Net.search(true)
+	Net.search(not by_code)
 	_fill_tables()
 
 func _fill_tables() -> void:
 	for x in _found.get_children():
 		x.queue_free()
-	if Net.web:
+	if _online():
 		return
 	if Net.tables.is_empty():
 		_found.add_child(Look.label(Loc.t("lan_none"), 16))
@@ -242,8 +274,14 @@ func _connect(address: String) -> void:
 	address = address.strip_edges()
 	if address == "":
 		return
+	if _online():
+		address = Rooms.clean_code(address)
+		if address.length() != Rooms.CODE_LENGTH:
+			message = Loc.t("code_bad")
+			show_join()
+			return
 	last_address = address
-	if Net.join(address) != OK:
+	if Net.join(address, _online()) != OK:
 		message = Loc.t("net_fail")
 		show_menu()
 		return

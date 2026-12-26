@@ -1,6 +1,6 @@
 class_name Rooms
 extends Node
-## Rooms for the browser version. Browsers cannot open ports, so players are
+## Online rooms, shared by browsers and installed games. Players are
 ## linked directly to the host with WebRTC. Two public MQTT brokers are only
 ## used to introduce them; the game itself never passes through them. Anyone can
 ## listen to those brokers, so introductions are encrypted with the room code.
