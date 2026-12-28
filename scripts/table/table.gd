@@ -651,6 +651,8 @@ func stage() -> void:
 			toast.emit("err_meld")
 		elif view.opened[view.you]:
 			move.emit({"do": "lay", "cards": ids})
+		elif view.get("wait", 0) > 0:
+			toast.emit("err_wait")
 		else:
 			staged.append(m.cards)
 			selected = {}
@@ -669,7 +671,7 @@ func staged_info() -> Dictionary:
 		var m := Rules.build(g)
 		pts += Rules.meld_value(m)
 		pure = pure or Rules.is_pure_run(m)
-	return {"points": pts, "pure": pure, "ready": pure and pts >= view.threshold}
+	return {"points": pts, "pure": pure, "ready": pure and pts >= view.threshold and view.get("wait", 0) == 0}
 
 func open_staged() -> void:
 	move.emit({"do": "open", "melds": staged})

@@ -22,6 +22,7 @@ func _ready() -> void:
 	if Look.phone:
 		get_window().content_scale_factor = 1.2
 	get_tree().quit_on_go_back = false
+	Look.add_arabic()
 	theme = Look.theme()
 	table = Table3D.new()
 	add_child(table)
@@ -82,7 +83,7 @@ func _swap(name_: String, content: Control) -> void:
 func _column(width := 420) -> VBoxContainer:
 	var c := VBoxContainer.new()
 	c.custom_minimum_size.x = width
-	c.add_theme_constant_override("separation", 12)
+	c.add_theme_constant_override("separation", 8 if Look.phone else 12)
 	return c
 
 func _heading(text: String, size := 30) -> Label:
@@ -125,7 +126,9 @@ func show_menu() -> void:
 	c.add_child(Look.button(Loc.t("rules"), func(): screen.add_child(Hud.rules_panel())))
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	foot.add_child(Look.button("Français" if Loc.lang == "en" else "English", func(): Loc.lang = "fr" if Loc.lang == "en" else "en"; Loc.save(); show_menu()))
+	for l in [["fr", "Français"], ["en", "English"], ["tn", "تونسي"]]:
+		if l[0] != Loc.lang:
+			foot.add_child(Look.button(l[1], func(): Loc.lang = l[0]; Loc.save(); show_menu()))
 	foot.add_child(Look.button(Loc.t("music"), func(): Loc.music = not Loc.music; Loc.save()))
 	if not Net.web:
 		foot.add_child(Look.button(Loc.t("quit"), func(): get_tree().quit()))
@@ -164,7 +167,7 @@ func show_setup(online: bool) -> void:
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 30)
-	g.add_theme_constant_override("v_separation", 10)
+	g.add_theme_constant_override("v_separation", 4 if Look.phone else 10)
 	var pick := func(key: String, values: Array, current: int, f: Callable):
 		g.add_child(Look.label(Loc.t(key)))
 		var o := OptionButton.new()
@@ -177,7 +180,7 @@ func show_setup(online: bool) -> void:
 	pick.call("players", [2, 3, 4], size_pick, func(v): size_pick = v)
 	pick.call("opening", [51, 71], options.opening, func(v): options.opening = v)
 	pick.call("target", [201, 401, 501], options.target, func(v): options.target = v)
-	for key in ["rising", "freich", "zal3a", "tafdhil", "rami_sec"]:
+	for key in ["rising", "freich", "zal3a", "tafdhil", "rami_sec", "wait"]:
 		var b := CheckBox.new()
 		b.text = Loc.t(key)
 		b.button_pressed = options[key]

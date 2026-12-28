@@ -1,6 +1,8 @@
 extends SceneTree
 ## godot --headless --path . -s tests/run_tests.gd -- [games] [first_seed]
 const R := preload("res://scripts/core/rules.gd")
+const Loc_ := preload("res://scripts/ui/loc.gd")
+const Tn := preload("res://scripts/ui/loc_tn.gd")
 var fails := 0
 var checks := 0
 
@@ -44,11 +46,11 @@ func rules_tests() -> void:
 	var st := R.build(cards("9s 9h *"))
 	ok(R.swapped(st, R.make(2, 9)).is_empty(), "set joker locked"); var st4 := R.extended(st, R.make(2, 9))
 	ok(st4.cards.size() == 4 and R.meld_ok(st4), "set joker shifts suit"); ok(not R.swapped(st4, R.make(3, 9)).is_empty(), "set joker released")
-	ok(R.hand_total(cards("9h 8d")) == 20 and R.hand_total(cards("Kh 2d")) == 10 and R.hand_total(cards("*")) == 50, "hand totals")
+	ok(R.hand_total(cards("9h 8d")) == 17 and R.hand_total(cards("Kh 2d")) == 12 and R.hand_total(cards("2h")) == 2 and R.hand_total(cards("*")) == 50, "hand totals")
 
 func fixed(hand: String, opts := {}) -> GameState:
 	var g := GameState.new(["a", "b", "c", "d"], opts, 1)
-	g.start_round(); g.turn = 0; g.phase = "play"; g.hands[0] = cards(hand)
+	g.start_round(); g.turn = 0; g.phase = "play"; g.hands[0] = cards(hand); g.played = [9, 9, 9, 9]
 	return g
 
 func state_tests() -> void:
@@ -74,6 +76,22 @@ func state_tests() -> void:
 	ok(g.act(0, {"do": "discard", "card": R.make(2, 2)}) == "" and g.phase == "tafdhil", "closing with a joker")
 	ok(g.act(0, {"do": "gift", "to": 0}) != "" and g.act(0, {"do": "gift", "to": 2}) == "", "gift")
 	ok(g.phase == "round_end" and g.totals == [0, 100, 200, 150], "scores %s" % [g.totals])
+	# the reported round: two players, a 2 left and a joker received
+	g = GameState.new(["aak", "Leila"], {}, 1); g.start_round(); g.opened = [true, true]; g.played = [5, 5]; g.turn = 1; g.phase = "play"
+	g.hands = [cards("2h"), cards("9c *")]; g.act(1, {"do": "discard", "card": cards("9c")[0]}); g.act(1, {"do": "gift", "to": 0})
+	ok(g.phase == "round_end" and g.totals == [102, 0], "a 2 counts 2: %s" % [g.totals])
+	# nobody opens or takes during their first two turns
+	g = fixed(big); g.played = [0, 0, 0, 0]; var full := [cards("10h Jh Qh"), cards("Kh Ks Kd Kc"), cards("9s 9d 9c")]
+	for k in 2:
+		ok(g.wait_left(0) == 2 - k and g.act(0, {"do": "open", "melds": full}) == "err_wait", "no opening on turn %d" % (k + 1))
+		g.act(0, {"do": "discard", "card": cards("2s 5d")[k]}); g.discard.append(cards("3c")[0]); g.turn = 0; g.phase = "draw"
+		if k == 0: ok(not g.view_for(0).can_take and g.act(0, {"do": "take"}) == "err_wait_take", "no taking on turn 2")
+		g.hands[0] = cards(big); g.phase = "play" if k == 0 else "draw"
+	ok(g.view_for(0).can_take, "taking allowed on turn 3"); g.phase = "play"
+	ok(g.act(0, {"do": "open", "melds": full}) == "", "opening allowed on turn 3")
+	g = fixed(big, {"wait": false}); g.played = [0, 0, 0, 0]; ok(g.act(0, {"do": "open", "melds": full}) == "", "option off: opens at once")
+	for k in Loc_.TXT: ok(Tn.TXT.has(k) or k == "need", "tunisian text for %s" % k)
+	for k in Tn.TXT: ok(Loc_.TXT.has(k) and str(Tn.TXT[k]).count("%d") == str(Loc_.TXT[k][0]).count("%d") and str(Tn.TXT[k]).count("%s") == str(Loc_.TXT[k][0]).count("%s"), "same blanks in %s" % k)
 	g = fixed("2s 2d"); g.freich_open = true
 	ok(g.act(2, {"do": "freich"}) == "" and g.act(0, {"do": "vote", "yes": true}) == "" and g.act(1, {"do": "vote", "yes": true}) == "", "freich votes")
 	g.act(3, {"do": "vote", "yes": true}); ok(g.phase == "play" and g.round_no == 1 and g.hands[g.dealer].size() == 15, "unanimous redeal")

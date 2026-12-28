@@ -199,13 +199,13 @@ func refresh() -> void:
 	if view.is_empty() or table.view.is_empty():
 		return
 	var v := view
-	_info.text = "%s    %s" % [Loc.t("round") % v.round, Loc.t("threshold") % v.threshold]
+	_info.text = "%s    %s" % [Loc.t("round") % v.round, _opening_text()]
 	for i in _plates.size():
 		var p: Dictionary = _plates[i]
 		var on: bool = v.turn == i and v.phase in ["draw", "play"]
 		p.root.add_theme_stylebox_override("panel", Look.box(Color(0.3, 0.2, 0.05, 0.92) if on else Color(0.07, 0.05, 0.05, 0.82), Look.GOLD if on else Color(0.5, 0.4, 0.25, 0.5), 2 if on else 1, 10, 7))
 		p.name.text = v.names[i]
-		var bits := ["%d pts" % v.totals[i]]
+		var bits := [Loc.t("pts_n") % v.totals[i]]
 		if not v.active[i]:
 			bits.append(Loc.t("out"))
 		else:
@@ -230,7 +230,7 @@ func refresh() -> void:
 	var s := ""
 	match v.phase:
 		"draw", "play":
-			s = Loc.t("turn_of") % v.names[v.turn] if not mine else Loc.t("your_turn_draw" if v.phase == "draw" else "your_turn_play")
+			s = Loc.t("turn_of") % v.names[v.turn] if not mine else Loc.t(("your_turn_draw" if v.can_take else "your_turn_draw_only") if v.phase == "draw" else "your_turn_play" if v.get("wait", 0) == 0 else "your_turn_wait")
 		"freich": s = Loc.t("freich_wait")
 		"tafdhil": s = Loc.t("gift_wait") % v.names[v.closer]
 	if _buttons.open.visible:
@@ -240,6 +240,10 @@ func refresh() -> void:
 		if not i.pure:
 			s = "%s : %s" % [Loc.t("open"), Loc.t("need_pure")] if Loc.lang == "fr" else "%s: %s" % [Loc.t("open"), Loc.t("need_pure")]
 	_status.text = s
+
+func _opening_text() -> String:
+	var w: int = view.get("wait", 0)
+	return Loc.t("threshold") % view.threshold if w == 0 else Loc.t("wait_1") if w == 1 else Loc.t("wait_n") % w
 
 func _process(_d: float) -> void:
 	if view.is_empty() or table.view.is_empty():
@@ -312,6 +316,7 @@ static func centered(content: Control, block := true) -> Control:
 	c.mouse_filter = MOUSE_FILTER_IGNORE
 	var p := PanelContainer.new()
 	p.add_child(content)
+	p.layout_direction = LAYOUT_DIRECTION_RTL if Loc.lang == "tn" else LAYOUT_DIRECTION_LTR
 	c.add_child(p)
 	if not block:
 		return c
@@ -325,6 +330,9 @@ static func rules_panel() -> Control:
 	var col := VBoxContainer.new()
 	var r := RichTextLabel.new()
 	r.bbcode_enabled = true
+	if Loc.lang == "tn":
+		r.text_direction = TEXT_DIRECTION_RTL
+		r.add_theme_font_override("bold_font", Look.title_font())
 	r.text = Loc.rules_text()
 	r.custom_minimum_size = Vector2(820, 400 if Look.phone else 500)
 	r.scroll_active = true
@@ -350,6 +358,23 @@ func _show_scores_later() -> void:
 	if ticket == _score_wait and view.phase in ["round_end", "match_end"]:
 		_show_scores()
 
+## How the points of one player add up, for example "hand 2, joker +100".
+func _score_detail(v: Dictionary, i: int) -> String:
+	if v.result.winner < 0 or i == v.result.winner or (v.reveal[i].is_empty() and v.result.points[i] == 0):
+		return ""
+	var bits := [Loc.t("sc_hand" if v.opened[i] else "sc_closed") % (Rules.hand_total(v.reveal[i]) if v.opened[i] else Rules.NOT_OPENED)]
+	var jokers := 0
+	for n in v.result.notes:
+		if n.key == "note_sec":
+			bits.append(Loc.t("sc_sec"))
+		elif n.seat == i and n.key == "note_zal3a":
+			bits.append(Loc.t("sc_zal3a"))
+		elif n.seat == i and n.key == "note_tafdhil":
+			jokers += Rules.TAFDHIL
+	if jokers > 0:
+		bits.append(Loc.t("sc_joker") % jokers)
+	return ("، " if Loc.lang == "tn" else ", ").join(bits)
+
 func _show_scores() -> void:
 	var v := view
 	var col := VBoxContainer.new()
@@ -370,7 +395,14 @@ func _show_scores() -> void:
 	for h in ["", "left_cards", "points", "total"]:
 		g.add_child(Look.label(Loc.t(h) if h != "" else "", 15, Look.GOLD))
 	for i in v.names.size():
-		g.add_child(Look.label(v.names[i] + ("" if v.active[i] or v.phase == "match_end" else "  (%s)" % Loc.t("out")), 20, Look.GOLD if i == v.result.winner else Look.CREAM))
+		var who := VBoxContainer.new()
+		who.add_theme_constant_override("separation", 0)
+		who.alignment = BoxContainer.ALIGNMENT_CENTER
+		who.add_child(Look.label(v.names[i] + ("" if v.active[i] or v.phase == "match_end" else "  (%s)" % Loc.t("out")), 20, Look.GOLD if i == v.result.winner else Look.CREAM))
+		var why := _score_detail(v, i)
+		if why != "":
+			who.add_child(Look.label(why, 14, Color(0.8, 0.74, 0.64)))
+		g.add_child(who)
 		var cards := HBoxContainer.new()
 		cards.custom_minimum_size = Vector2(500, 62)
 		cards.add_theme_constant_override("separation", -10)

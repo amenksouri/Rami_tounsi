@@ -138,11 +138,14 @@ func click_test() -> void:
 	var c := func(s, r, d := 0): return Rules.make(s, r, d)
 	var hand := [c.call(1, 10), c.call(1, 11), c.call(1, 12), c.call(1, 13), c.call(0, 9), c.call(2, 9), c.call(3, 9), c.call(0, 13), c.call(2, 13), 104, c.call(0, 2), c.call(2, 5), c.call(1, 9), c.call(3, 3)]
 	g.hands[0] = hand; g.stock = range(108).filter(func(x): return not hand.has(x)); g.hands[1] = g.stock.slice(0, 14); g.stock = g.stock.slice(14)
-	g.discard = [c.call(3, 7, 1)]; g.starter_card = -1; g.turn = 0; g.phase = "draw"; g.freich_open = false
+	g.discard = [c.call(3, 7, 1)]; g.starter_card = -1; g.turn = 0; g.phase = "draw"; g.freich_open = false; g.played = [0, 9, 9, 9]
 	Net._events = [{"type": "deal", "seat": 0}]; Net._broadcast(); Net._bot_timer.stop(); await wait(2.6)
 	await shot("dealt")
 	await click(at3(T.stock_at)); await wait(0.6)
 	expect(g.phase == "play" and T.order.size() == 15, "click on the stock draws")
+	T.selected = {hand[0]: 1, hand[1]: 1, hand[2]: 1}; T.stage(); await wait(0.2)
+	expect(T.staged.is_empty() and T.view.wait == 2 and not T.staged_info().ready, "no opening during the first two turns"); await shot("wait")
+	T.selected = {}; g.played[0] = 2; Net._broadcast(); Net._bot_timer.stop(); await wait(0.5)
 	var groups := [hand.slice(0, 4), hand.slice(4, 7), hand.slice(7, 10)]
 	for gr in groups:
 		for x in gr: await click(card_at(x))
@@ -181,4 +184,5 @@ func click_test() -> void:
 		main.show_join(); await wait(0.3); await shot("join_online" if on else "join_local")
 		expect((Net._listener == null) == on, "only local mode searches the network"); main.show_setup(true); await wait(0.2)
 	Loc.online = true; main.show_join(); main._connect("AB2"); expect(main.where == "join" and not Net.online, "short code refused")
-	Loc.lang = "en"; main.show_menu(); await wait(0.2); main.screen.add_child(Hud.rules_panel()); await wait(0.3); await shot("rules")
+	if Loc.lang != "tn": Loc.lang = "en"
+	main.show_menu(); await wait(0.3); await shot("menu_end"); main.screen.add_child(Hud.rules_panel()); await wait(0.3); await shot("rules")

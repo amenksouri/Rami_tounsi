@@ -31,6 +31,8 @@ static func theme() -> Theme:
 			b.content_margin_left = 16
 			b.content_margin_right = 16
 			t.set_stylebox(st[0], type, b)
+			if type == "OptionButton":
+				t.set_stylebox(st[0] + "_mirrored", type, b)      # same look in right-to-left screens
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		t.set_stylebox(st, "CheckBox", box(Color(1, 1, 1, 0.09), Color.TRANSPARENT, 0, 6, 6))
 	for type in ["Button", "OptionButton", "CheckBox", "Label", "LineEdit"]:
@@ -40,7 +42,13 @@ static func theme() -> Theme:
 	t.set_color("default_color", "RichTextLabel", CREAM)
 	return t
 
+## Arabic letters for the Tunisian texts and the chat; browsers have no system fonts to fall back on.
+static func add_arabic() -> void:
+	ThemeDB.fallback_font.fallbacks = [load("res://assets/fonts/Vazirmatn-Regular.woff2")] as Array[Font]
+
 static func title_font() -> Font:
+	if Loc.lang == "tn":
+		return load("res://assets/fonts/Vazirmatn-Bold.woff2")
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray(["Georgia", "DejaVu Serif", "Liberation Serif", "serif"])
 	f.font_weight = 700

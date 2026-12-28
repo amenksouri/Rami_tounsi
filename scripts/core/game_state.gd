@@ -22,6 +22,7 @@ var phase := ""              # draw, play, freich, tafdhil, round_end, match_end
 var turn := 0
 var hands: Array = []
 var opened: Array = []
+var played: Array = []       # turns finished by each seat this round
 var melds: Array = []        # each has .owner
 var stock: Array = []
 var discard: Array = []
@@ -92,8 +93,10 @@ func start_round(redeal := false) -> void:
 	melds = []
 	hands = []
 	opened = []
+	played = []
 	for i in n:
 		hands.append([])
+		played.append(0)
 		opened.append(false)
 	for k in 14:
 		for i in n:
@@ -116,8 +119,13 @@ func start_round(redeal := false) -> void:
 	result = {}
 	_emit("deal", dealer)
 
+## Turns this seat must still play before it may open.
+func wait_left(seat: int) -> int:
+	return maxi(0, Rules.WAIT_TURNS - played[seat]) if rules.wait and not opened[seat] else 0
+
+## A card taken before opening must be used to open, so it cannot be taken while opening is barred.
 func can_take(seat: int) -> bool:
-	return phase == "draw" and seat == turn and not discard.is_empty() and discard.back() != starter_card
+	return phase == "draw" and seat == turn and not discard.is_empty() and discard.back() != starter_card and wait_left(seat) == 0
 
 func act(seat: int, a: Dictionary) -> String:
 	if seat < 0 or seat >= n or not active[seat]:
@@ -177,6 +185,8 @@ func _take(seat: int) -> String:
 		return "err_empty"
 	if discard.back() == starter_card:
 		return "err_first_discard"
+	if wait_left(seat) > 0:
+		return "err_wait_take"
 	taken = discard.pop_back()
 	hands[seat].append(taken)
 	phase = "play"
@@ -208,6 +218,8 @@ func _owns(seat: int, cards: Array) -> bool:
 func _open(seat: int, groups: Variant) -> String:
 	if opened[seat]:
 		return "err_already_open"
+	if wait_left(seat) > 0:
+		return "err_wait"
 	if not (groups is Array) or groups.is_empty():
 		return "err_meld"
 	var all := []
@@ -311,6 +323,7 @@ func _discard(seat: int, c: int) -> String:
 	discard.append(c)
 	starter_card = c if discard.size() == 1 and stock_draws == 0 and starter_card < 0 else starter_card
 	_emit("discard", seat, {"card": c})
+	played[seat] += 1
 	if opened[seat] and Rules.joker_count(hands[seat]) == hands[seat].size():
 		_close(seat)
 		return ""
@@ -442,7 +455,7 @@ func view_for(seat: int) -> Dictionary:
 		"dealer": dealer, "round": round_no, "totals": totals.duplicate(), "active": active.duplicate(),
 		"hand": hands[seat].duplicate() if seat >= 0 else [], "counts": counts, "opened": opened.duplicate(),
 		"melds": melds.duplicate(true), "stock": stock.size(), "discard": discard.duplicate(),
-		"threshold": threshold(), "highest": highest, "can_take": can_take(seat),
+		"threshold": threshold(), "highest": highest, "can_take": can_take(seat), "wait": wait_left(seat) if seat >= 0 else 0,
 		"taken": taken if seat == turn else -1, "freich_open": freich_open, "freich_by": freich_by,
 		"voted": freich_votes.has(seat), "closer": closer, "gifts": gifts.size(),
 		"reveal": hands.duplicate(true) if over else [], "result": result, "history": history.duplicate(true),

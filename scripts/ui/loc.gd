@@ -1,5 +1,5 @@
 extends Node
-## Texts (French / English, with the Tunisian card terms kept as they are)
+## Texts (French / English here, Tunisian in loc_tn.gd)
 ## and the small set of saved preferences.
 
 signal changed
@@ -36,6 +36,10 @@ const TXT := {
 	"freich_wait": ["Vote du freich…", "Freich vote…"],
 	"gift_ask": ["Tafdhil : à qui donnez-vous ce joker (+100) ?", "Tafdhil: who gets this joker (+100)?"], "gift_wait": ["%s distribue ses jokers…", "%s is giving jokers away…"],
 	"need_pure": ["il manque une tierce sans joker", "needs a joker-free run"], "threshold": ["Ouverture : %d", "Opening: %d"],
+	"wait": ["2 tours sans ouvrir", "No opening for 2 turns"], "wait_n": ["Ouverture dans %d tours", "Opening in %d turns"], "wait_1": ["Ouverture au prochain tour", "Opening next turn"],
+	"your_turn_draw_only": ["À vous : piochez", "Your turn: draw"], "your_turn_wait": ["Jetez une carte, vous ne pouvez pas encore ouvrir", "Throw a card, you cannot open yet"],
+	"err_wait": ["Pas d'ouverture pendant les deux premiers tours", "No opening during the first two turns"], "err_wait_take": ["Pendant les deux premiers tours, piochez dans le talon", "During the first two turns, draw from the stock"],
+	"pts_n": ["%d pts", "%d pts"], "sc_hand": ["main %d", "hand %d"], "sc_closed": ["pas ouvert %d", "not opened %d"], "sc_sec": ["doublé", "doubled"], "sc_joker": ["joker +%d", "joker +%d"], "sc_zal3a": ["zal3a +50", "zal3a +50"],
 	"stock_n": ["%d cartes", "%d cards"], "opened": ["Ouvert", "Open"], "dealer": ["Jaray", "Jaray"], "out": ["Éliminé", "Out"], "me": ["Vous", "You"],
 	"round": ["Manche %d", "Round %d"], "round_won": ["%s ferme la manche !", "%s closes the round!"], "round_drawn": ["Manche nulle : plus de cartes", "Drawn round: no cards left"],
 	"match_won": ["%s gagne la partie !", "%s wins the match!"], "next": ["Manche suivante", "Next round"], "menu": ["Menu principal", "Main menu"], "points": ["Points", "Points"], "total": ["Total", "Total"], "left_cards": ["Cartes restantes", "Cards left"],
@@ -74,6 +78,7 @@ Le jaray (donneur) reçoit 15 cartes et commence en jetant. Personne ne peut pre
 
 [b]Hbout (ouverture)[/b]
 La première pose doit valoir au moins 71 points et contenir une tierce sans joker. Chaque ouverture suivante doit dépasser la précédente. Figures, 10 et as : 10 points ; as devant un 2 : 1 point ; le joker vaut la carte qu'il remplace.
+Pendant les deux premiers tours de chaque manche, personne ne peut ouvrir ni prendre la carte jetée (option de la table).
 
 [b]Après l'ouverture[/b]
 Complétez toutes les combinaisons de la table, et reprenez un joker en posant la vraie carte. Dans un brelan, le joker se libère quand les quatre couleurs sont là.
@@ -84,7 +89,7 @@ Posez tout sauf une carte, puis jetez-la.
 • [b]Zal3a[/b] : si le gagnant ferme avec la carte que vous venez de jeter, vous prenez +50.
 
 [b]Points[/b]
-Le gagnant marque 0. Celui qui n'a pas ouvert prend 100. Les autres comptent leur main (figures et as 10, joker 50), arrondie à la dizaine. À 401 on est éliminé ; le plus petit total gagne.
+Le gagnant marque 0. Celui qui n'a pas ouvert prend 100. Les autres comptent leur main (figures et as 10, joker 50) à sa valeur exacte : un 2 compte 2. À 401 on est éliminé ; le plus petit total gagne.
 
 [b]Freich[/b]
 En début de manche, tant que personne n'a posé et avant la quatrième pioche, un joueur peut demander une nouvelle donne. Il faut l'accord de tous ; un seul « kamel » et on continue.
@@ -108,6 +113,7 @@ The jaray (dealer) gets 15 cards and starts by throwing one. Nobody may take tha
 
 [b]Hbout (opening)[/b]
 Your first lay-down must be worth at least 71 points and include a joker-free run. Each later opening must beat the previous one. Faces, tens and aces are worth 10; an ace below a 2 is worth 1; a joker is worth the card it stands for.
+During the first two turns of each round, nobody may open or take the discard (a table option).
 
 [b]After opening[/b]
 Extend any meld on the table, and take a joker back by laying the real card. In a set, the joker is released once all four suits are there.
@@ -118,7 +124,7 @@ Lay everything but one card, then throw it.
 • [b]Zal3a[/b]: if the winner closes with the card you just threw, you get +50.
 
 [b]Points[/b]
-The winner scores 0. Anyone who has not opened takes 100. The others count their hand (faces and aces 10, joker 50), rounded to the nearest ten. At 401 you are out; the lowest total wins.
+The winner scores 0. Anyone who has not opened takes 100. The others count their hand (faces and aces 10, joker 50) at its exact value: a 2 counts 2. At 401 you are out; the lowest total wins.
 
 [b]Freich[/b]
 At the start of a round, before any lay-down and before the fourth draw, a player may ask for a new deal. Everyone must agree; a single "kamel" and play goes on.
@@ -128,9 +134,10 @@ Click to select; drag to arrange your hand, lay, extend or throw."""
 
 func _ready() -> void:
 	var c := ConfigFile.new()
-	lang = "fr" if OS.get_locale_language() in ["fr", "ar"] else "en"
+	lang = {"fr": "fr", "ar": "tn"}.get(OS.get_locale_language(), "en")
 	if c.load(FILE) == OK:
-		lang = "en" if c.get_value("ui", "lang", lang) == "en" else "fr"
+		var saved := str(c.get_value("ui", "lang", lang))
+		lang = saved if saved in ["fr", "en", "tn"] else "fr"
 		player_name = str(c.get_value("ui", "name", ""))
 		music = bool(c.get_value("ui", "music", true))
 		sound = bool(c.get_value("ui", "sound", true))
@@ -147,7 +154,9 @@ func save() -> void:
 	changed.emit()
 
 func t(key: String) -> String:
-	return TXT[key][0 if lang == "fr" else 1] if TXT.has(key) else key
+	if lang == "tn" and LocTn.TXT.has(key):
+		return "\u200f" + LocTn.TXT[key]      # right to left even when a Latin name comes first
+	return TXT[key][1 if lang == "en" else 0] if TXT.has(key) else key
 
 func rules_text() -> String:
-	return RULES_FR if lang == "fr" else RULES_EN
+	return LocTn.RULES if lang == "tn" else RULES_EN if lang == "en" else RULES_FR

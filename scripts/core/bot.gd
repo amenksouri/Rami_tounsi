@@ -164,6 +164,8 @@ static func _best_discard(view: Dictionary) -> int:
 	return best if best >= 0 else hand[0]
 
 static func _opening(view: Dictionary, hand: Array, must := -1) -> Array:
+	if view.get("wait", 0) > 0:
+		return []
 	var r := solve(hand, true, hand.size() - 1)
 	if r.value < view.threshold or not r.pure:
 		return []

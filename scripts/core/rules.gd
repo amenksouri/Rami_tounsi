@@ -17,8 +17,10 @@ const DEFAULTS := {
 	"zal3a": true,        # +50 for feeding the closing card
 	"tafdhil": true,      # jokers left to the closer are given away, +100 each
 	"rami_sec": false,    # opening and closing in one turn doubles the others
+	"wait": true,         # nobody may open during their first two turns of a round
 	"target": 401,
 }
+const WAIT_TURNS := 2
 const ZAL3A := 50
 const TAFDHIL := 100
 const NOT_OPENED := 100
@@ -58,12 +60,12 @@ static func rank_value(r: int, low_ace := false) -> int:
 static func hand_value(c: int) -> int:
 	return JOKER_IN_HAND if is_joker(c) else rank_value(rank(c))
 
-## Hand total rounded to the nearest ten (17 -> 20, 12 -> 10).
+## Exact value of the cards left in a hand, not rounded.
 static func hand_total(cards: Array) -> int:
 	var t := 0
 	for c in cards:
 		t += hand_value(c)
-	return int((t + 5) / 10) * 10
+	return t
 
 static func meld_value(m: Dictionary) -> int:
 	if m.type == "set":
