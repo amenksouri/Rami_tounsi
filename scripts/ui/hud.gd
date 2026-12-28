@@ -204,7 +204,7 @@ func refresh() -> void:
 		var p: Dictionary = _plates[i]
 		var on: bool = v.turn == i and v.phase in ["draw", "play"]
 		p.root.add_theme_stylebox_override("panel", Look.box(Color(0.3, 0.2, 0.05, 0.92) if on else Color(0.07, 0.05, 0.05, 0.82), Look.GOLD if on else Color(0.5, 0.4, 0.25, 0.5), 2 if on else 1, 10, 7))
-		p.name.text = v.names[i]
+		p.name.text = v.names[i] + (" (%s)" % Loc.t("refused") if v.get("refused", -1) == i else "")
 		var bits := [Loc.t("pts_n") % v.totals[i]]
 		if not v.active[i]:
 			bits.append(Loc.t("out"))
@@ -305,6 +305,8 @@ func _update_ask(who: Callable) -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 16)
 	col.add_child(Look.label(text, 20))
+	if key == "freich":
+		col.add_child(Look.label(Loc.t("freich_risk"), 16, Look.GOLD))
 	col.add_child(row)
 	_ask = centered(col, false)
 	add_child(_ask)
@@ -369,6 +371,8 @@ func _score_detail(v: Dictionary, i: int) -> String:
 			bits.append(Loc.t("sc_sec"))
 		elif n.seat == i and n.key == "note_zal3a":
 			bits.append(Loc.t("sc_zal3a"))
+		elif n.seat == i and n.key == "note_refused":
+			bits.append(Loc.t("sc_refused"))
 		elif n.seat == i and n.key == "note_tafdhil":
 			jokers += Rules.TAFDHIL
 	if jokers > 0:

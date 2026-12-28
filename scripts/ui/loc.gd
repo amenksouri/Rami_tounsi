@@ -33,6 +33,9 @@ const TXT := {
 	"unstage": ["Reprendre", "Take back"], "throw": ["Jeter", "Throw"], "return": ["Rendre la carte et piocher", "Return card and draw"],
 	"sort_combo": ["Combinaisons", "Melds"], "sort_suit": ["Couleurs", "Suits"], "sort_rank": ["Valeurs", "Ranks"], "sort": ["Trier :", "Sort:"],
 	"freich_call": ["Demander freich", "Call freich"], "freich_ask": ["%s demande freich : redistribuer ?", "%s calls freich: deal again?"], "freich_yes": ["Freich !", "Freich!"], "freich_no": ["Kamel", "Kamel"],
+	"refused": ["non freich", "hold open"],
+	"freich_risk": ["Si vous refusez et n'ouvrez pas de la manche : +50", "If you refuse and never open this round: +50"],
+	"note_refused": ["%s a refusé le freich et n'a pas ouvert (+50)", "%s refused freich and never opened (+50)"], "sc_refused": ["freich refusé +50", "freich refused +50"],
 	"freich_wait": ["Vote du freich…", "Freich vote…"],
 	"gift_ask": ["Tafdhil : à qui donnez-vous ce joker (+100) ?", "Tafdhil: who gets this joker (+100)?"], "gift_wait": ["%s distribue ses jokers…", "%s is giving jokers away…"],
 	"need_pure": ["il manque une tierce sans joker", "needs a joker-free run"], "threshold": ["Ouverture : %d", "Opening: %d"],
@@ -92,7 +95,7 @@ Posez tout sauf une carte, puis jetez-la.
 Le gagnant marque 0. Celui qui n'a pas ouvert prend 100. Les autres comptent leur main (figures et as 10, joker 50) à sa valeur exacte : un 2 compte 2. À 401 on est éliminé ; le plus petit total gagne.
 
 [b]Freich[/b]
-En début de manche, tant que personne n'a posé et avant la quatrième pioche, un joueur peut demander une nouvelle donne. Il faut l'accord de tous ; un seul « kamel » et on continue.
+En début de manche, tant que personne n'a posé et avant la quatrième pioche, un joueur peut demander une nouvelle donne. Il faut l'accord de tous ; un seul « kamel » et on continue. Celui qui refuse doit ouvrir avant la fin de la manche, sinon il prend 50 points de plus.
 
 [b]Commandes[/b]
 Cliquez pour sélectionner, glissez pour ranger la main, poser, compléter ou jeter."""
@@ -127,7 +130,7 @@ Lay everything but one card, then throw it.
 The winner scores 0. Anyone who has not opened takes 100. The others count their hand (faces and aces 10, joker 50) at its exact value: a 2 counts 2. At 401 you are out; the lowest total wins.
 
 [b]Freich[/b]
-At the start of a round, before any lay-down and before the fourth draw, a player may ask for a new deal. Everyone must agree; a single "kamel" and play goes on.
+At the start of a round, before any lay-down and before the fourth draw, a player may ask for a new deal. Everyone must agree; a single "kamel" and play goes on. Whoever refuses must open before the round ends, or takes 50 extra points.
 
 [b]Controls[/b]
 Click to select; drag to arrange your hand, lay, extend or throw."""

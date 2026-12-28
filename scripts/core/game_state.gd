@@ -35,6 +35,7 @@ var rebuilds := 0
 var freich_open := false
 var freich_by := -1
 var freich_votes := {}
+var refused := -1            # who said no to freich this round
 var closer := -1
 var gifts: Array = []        # jokers the closer still has to give
 var gifted: Array = []
@@ -113,6 +114,7 @@ func start_round(redeal := false) -> void:
 	rebuilds = 0
 	freich_open = rules.freich
 	freich_by = -1
+	refused = -1
 	closer = -1
 	gifts = []
 	gifted = []
@@ -373,6 +375,7 @@ func _vote(seat: int, yes: bool) -> String:
 	freich_votes[seat] = yes
 	_emit("vote", seat, {"yes": yes})
 	if not yes:
+		refused = seat
 		phase = freich_votes.phase
 		freich_open = false
 		return ""
@@ -407,6 +410,9 @@ func _score() -> void:
 		var feeder := prev_seat(closer)
 		pts[feeder] += Rules.ZAL3A
 		notes.append({"key": "note_zal3a", "seat": feeder})
+	if refused >= 0 and not opened[refused]:
+		pts[refused] += Rules.REFUSED
+		notes.append({"key": "note_refused", "seat": refused})
 	for to in gifted:
 		pts[to] += Rules.TAFDHIL
 		notes.append({"key": "note_tafdhil", "seat": to})
@@ -456,7 +462,7 @@ func view_for(seat: int) -> Dictionary:
 		"hand": hands[seat].duplicate() if seat >= 0 else [], "counts": counts, "opened": opened.duplicate(),
 		"melds": melds.duplicate(true), "stock": stock.size(), "discard": discard.duplicate(),
 		"threshold": threshold(), "highest": highest, "can_take": can_take(seat), "wait": wait_left(seat) if seat >= 0 else 0,
-		"taken": taken if seat == turn else -1, "freich_open": freich_open, "freich_by": freich_by,
+		"taken": taken if seat == turn else -1, "freich_open": freich_open, "freich_by": freich_by, "refused": refused,
 		"voted": freich_votes.has(seat), "closer": closer, "gifts": gifts.size(),
 		"reveal": hands.duplicate(true) if over else [], "result": result, "history": history.duplicate(true),
 		"match_winner": match_winner,

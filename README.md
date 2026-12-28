@@ -70,7 +70,7 @@ Rules differ from one café to the next, so most can be changed when creating a 
 - Nobody may open, or take the discard, during their first two turns of a round (can be switched off).
 - Not opened: 100 points. Otherwise the exact value of the hand: faces and aces 10, jokers 50, a 2 counts 2.
 - Out at 401. With four players the match ends when two are out; the lowest total wins.
-- **Freich:** a new deal at the start of a round, if everyone agrees.
+- **Freich:** a new deal at the start of a round, if everyone agrees. Whoever refuses must open before the round ends, or takes 50 extra points.
 
 ## Develop
 

@@ -96,6 +96,16 @@ func state_tests() -> void:
 	ok(g.act(2, {"do": "freich"}) == "" and g.act(0, {"do": "vote", "yes": true}) == "" and g.act(1, {"do": "vote", "yes": true}) == "", "freich votes")
 	g.act(3, {"do": "vote", "yes": true}); ok(g.phase == "play" and g.round_no == 1 and g.hands[g.dealer].size() == 15, "unanimous redeal")
 	g.act(0, {"do": "freich"}); g.act(1, {"do": "vote", "yes": false}); ok(g.phase == "play" and not g.freich_open, "kamel ends it")
+	# refusing freich costs 50 more, only when the refuser never opens
+	for case in [[false, 1, [0, 150, 100, 100]], [true, 1, [0, 12, 100, 100]], [false, 0, [0, 100, 100, 100]]]:
+		g = fixed("2s 2d"); g.freich_open = true
+		if case[1] == 1:
+			g.act(2, {"do": "freich"}); g.act(1, {"do": "vote", "yes": false})
+			ok(g.act(3, {"do": "vote", "yes": false}) == "err_turn" and g.refused == 1 and g.view_for(3).refused == 1, "one refusal ends the vote")
+		g.opened = [true, case[0], false, false]; g.hands[1] = cards("Kh 2d"); g.hands[0] = cards("2s"); g.turn = 0; g.phase = "play"
+		g.act(0, {"do": "discard", "card": cards("2s")[0]})
+		ok(g.phase == "round_end" and g.totals == case[2], "freich refusal %s: %s" % [case, g.totals])
+		ok((g.result.notes.size() == 1) == (case[2][1] == 150), "refusal note"); g.next_round(); ok(g.refused == -1, "refusal forgotten next round")
 	ok(g.view_for(1).reveal.is_empty() and not g.view_for(1).has("hands"), "views hide hands")
 
 func simulate(games: int, first: int) -> void:

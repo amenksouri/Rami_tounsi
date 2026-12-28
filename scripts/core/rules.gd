@@ -23,6 +23,7 @@ const DEFAULTS := {
 const WAIT_TURNS := 2
 const ZAL3A := 50
 const TAFDHIL := 100
+const REFUSED := 50        # extra for refusing freich and never opening
 const NOT_OPENED := 100
 const JOKER_IN_HAND := 50
 
